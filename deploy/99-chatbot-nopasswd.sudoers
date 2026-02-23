@@ -1,0 +1,7 @@
+# Allow user QuoteplanAI to restart chatbot without password.
+# One-time install (as root):
+#   sudo cp /home/QuoteplanAI/Chatbot/deploy/99-chatbot-nopasswd.sudoers /etc/sudoers.d/99-chatbot-nopasswd
+#   sudo chmod 440 /etc/sudoers.d/99-chatbot-nopasswd
+# Then run: sudo systemctl restart chatbot   or   ./deploy/restart_chatbot.sh
+
+QuoteplanAI ALL=(ALL) NOPASSWD: /usr/bin/systemctl start chatbot, /usr/bin/systemctl stop chatbot, /usr/bin/systemctl restart chatbot, /usr/bin/systemctl status chatbot

@@ -1,0 +1,33 @@
+# Systemd unit for RAG Chatbot (production on VM).
+# Install: sudo cp deploy/chatbot.service /etc/systemd/system/
+#         sudo systemctl daemon-reload
+#         sudo systemctl enable chatbot   # start on boot so connection is not lost after server restart
+#         sudo systemctl start chatbot
+# Logs:   sudo journalctl -u chatbot -f
+
+[Unit]
+Description=RAG Chatbot (FastAPI + Qdrant)
+After=network.target
+
+[Service]
+Type=simple
+User=QuoteplanAI
+Group=QuoteplanAI
+WorkingDirectory=/home/QuoteplanAI/Quoteplan_live
+
+# Use project venv. For 4 workers, set QDRANT_URL in .env (e.g. http://localhost:6333) and run Qdrant server.
+Environment="PATH=/home/QuoteplanAI/Quoteplan_live/.venv/bin:/usr/local/bin:/usr/bin:/bin"
+EnvironmentFile=-/home/QuoteplanAI/Quoteplan_live/.env
+
+# Python-only (no PHP). Use python_server.main for request_id, timeouts, /config, SSE.
+ExecStart=/home/QuoteplanAI/Quoteplan_live/.venv/bin/python -m uvicorn python_server.main:app --host 0.0.0.0 --port 8000 --workers 4
+Restart=always
+RestartSec=5
+
+# Log to journal
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=chatbot
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,11 @@
+# Python server (FastAPI) – production chatbot API. No PHP.
+# Install from project root: pip install -r python_server/requirements.txt
+# Backend RAG is in backend/; this layer adds request_id, timeouts, SSE, config.
+
+fastapi>=0.115.0
+uvicorn[standard]>=0.32.0
+pydantic>=2.0
+pydantic-settings>=2.0
+
+# Backend (project) deps are in repo root requirements or backend; ensure these exist:
+# openai, qdrant-client, sentence-transformers, python-dotenv
