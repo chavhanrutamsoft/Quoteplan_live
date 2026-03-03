@@ -1,8 +1,11 @@
 """Document ingestion: extract from docx with section hierarchy, chunk with overlap, store in Qdrant.
-Video links are taken from hyperlinks inside the document only (no external section_videos.json).
-Paragraphs and tables are processed in document order (iter_inner_content) for correct section assignment."""
+Video links are taken from (1) hyperlinks inside the document, (2) plain-text lines in format
+'Title - https://...' (e.g. 'Video Link to Track Lead Activity- https://youtu.be/...'). Each link
+is stored with the current section (heading); when the user asks about that topic, the video appears below the answer.
+No external section_videos.json. Paragraphs and tables in document order (iter_inner_content)."""
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 from typing import Any
@@ -62,10 +65,135 @@ def _table_to_text(table: Table) -> str:
     return "\n".join(rows_text) if rows_text else ""
 
 
+def _is_generic_link_text(text: str, url: str) -> bool:
+    """True if link display text is generic and we should prefer preceding run text as title."""
+    t = (text or "").strip()
+    if not t or t == url:
+        return True
+    if t.startswith("http://") or t.startswith("https://"):
+        return True
+    lower = t.lower()
+    if lower in ("reference video", "related video", "watch video", "video", "link", "click here"):
+        return True
+    return False
+
+
+def _looks_like_title(text: str) -> bool:
+    """True if text could be a video/section title (use as link label when link text is generic)."""
+    t = (text or "").strip()
+    if not t or len(t) > 120:
+        return False
+    if t.startswith("http://") or t.startswith("https://"):
+        return False
+    if re.match(r"^\d+[.)]\s*$", t):
+        return False
+    return True
+
+
+# Plain-text video line patterns (title + separator + URL)
+_PLAIN_VIDEO_DASH = re.compile(
+    r"^\s*(.+?)\s*[-–—]\s*(https?://[^\s]+)\s*$",
+    re.IGNORECASE,
+)
+_PLAIN_VIDEO_COLON = re.compile(
+    r"^\s*(.+?)\s*:\s*(https?://[^\s]+)\s*$",
+    re.IGNORECASE,
+)
+# Tab-separated (e.g. from tables): "Title\thttps://..." or "Title\t\tURL"
+_PLAIN_VIDEO_TAB = re.compile(
+    r"^\s*(.+?)\t+(https?://[^\s]+)\s*$",
+    re.IGNORECASE,
+)
+# Line that is only a URL
+_PLAIN_VIDEO_URL_ONLY = re.compile(
+    r"^\s*(https?://[^\s]+)\s*$",
+    re.IGNORECASE,
+)
+# Any line containing a URL: capture text before first URL (fallback)
+_PLAIN_VIDEO_ANY_URL = re.compile(
+    r"^\s*(.*?)\s*(https?://[^\s]+)\s*$",
+    re.IGNORECASE,
+)
+
+
+def _parse_one_video_line(line: str, section_name: str = "") -> dict[str, str] | None:
+    """Parse one line into {title, url} if it looks like 'Title - URL' / 'Title: URL' / 'Title\tURL' / 'URL'."""
+    line = line.strip()
+    if not line:
+        return None
+    url: str = ""
+    title: str = ""
+    for pat in (_PLAIN_VIDEO_DASH, _PLAIN_VIDEO_COLON, _PLAIN_VIDEO_TAB):
+        m = pat.match(line)
+        if m:
+            title = (m.group(1) or "").strip()
+            url = (m.group(2) or "").strip()
+            break
+    if not url:
+        m = _PLAIN_VIDEO_URL_ONLY.match(line)
+        if m:
+            url = (m.group(1) or "").strip()
+            title = _link_display_name("", url, section_name)
+    if not url or not (url.startswith("http://") or url.startswith("https://")):
+        # Fallback: find first URL anywhere in line
+        m = _PLAIN_VIDEO_ANY_URL.match(line)
+        if m:
+            title = (m.group(1) or "").strip()
+            url = (m.group(2) or "").strip()
+    if not url:
+        return None
+    if not title or title == url:
+        title = _link_display_name("", url, section_name)
+    else:
+        # Strip leading "1." or "1\t" from table rows
+        title = re.sub(r"^\d+[.)]?\s*\t?", "", title).strip() or title
+    if len(title) > 80:
+        title = title[:77].rstrip() + "..."
+    return {"title": title, "url": url}
+
+
+def _extract_plain_text_video_links(text: str, section_name: str = "") -> list[dict[str, str]]:
+    """Extract video links from plain text: 'Title - URL', 'Title: URL', 'Title\\tURL', or 'URL' per line.
+    Used for paragraphs and table rows when doc has title+link on same line (not as Word hyperlink)."""
+    links: list[dict[str, str]] = []
+    for line in (text or "").split("\n"):
+        parsed = _parse_one_video_line(line, section_name)
+        if parsed:
+            links.append(parsed)
+    return links
+
+
 def _extract_links_from_paragraph(para: Paragraph, section_name: str = "") -> list[dict[str, str]]:
     """Extract external (http/https) hyperlinks from a paragraph as {title, url}. From document only.
-    Title is always a readable name (never the raw URL); set display text in Word or we use section name / 'Related video'."""
+    Uses link display text when set in Word; when generic (e.g. 'Reference Video'), uses preceding run text as title so each video shows a distinct clickable name."""
     links: list[dict[str, str]] = []
+    try:
+        prev_run_text = ""
+        for item in (para.iter_inner_content() if hasattr(para, "iter_inner_content") else []):
+            run_text = getattr(item, "text", None) or ""
+            if type(item).__name__ == "Run":
+                prev_run_text = run_text
+                continue
+            if type(item).__name__ != "Hyperlink":
+                continue
+            url = getattr(item, "url", None) or getattr(item, "address", None) or ""
+            if isinstance(url, str):
+                url = url.strip()
+            if not url or not (url.startswith("http://") or url.startswith("https://")):
+                continue
+            raw_title = getattr(item, "text", None) or ""
+            if _is_generic_link_text(raw_title, url) and _looks_like_title(prev_run_text):
+                title = prev_run_text.strip()
+                if len(title) > 80:
+                    title = title[:77].rstrip() + "..."
+            else:
+                title = _link_display_name(raw_title, url, section_name)
+            links.append({"title": title, "url": url})
+            prev_run_text = ""
+    except Exception:
+        pass
+    if links:
+        return links
     try:
         for h in getattr(para, "hyperlinks", []):
             url = getattr(h, "url", None) or getattr(h, "address", None) or ""
@@ -101,17 +229,19 @@ def extract_hierarchical_blocks(path: Path) -> list[dict[str, Any]]:
         return " > ".join(titles) if titles else "Document"
 
     def flush_content() -> None:
-        if current_content:
-            content = "\n\n".join(current_content).strip()
-            if content:
-                blocks.append({
-                    "path": path_titles_list().copy(),
-                    "path_str": path_str_now(),
-                    "content": content,
-                    "video_links": list(current_links),
-                })
-            current_content.clear()
-            current_links.clear()
+        content = "\n\n".join(current_content).strip() if current_content else ""
+        if content or current_links:
+            # Store block even when only video_links (e.g. section is just a heading with "Title - URL")
+            if not content and current_links:
+                content = "[Section: {}]".format(path_str_now())
+            blocks.append({
+                "path": path_titles_list().copy(),
+                "path_str": path_str_now(),
+                "content": content,
+                "video_links": list(current_links),
+            })
+        current_content.clear()
+        current_links.clear()
 
     for block in doc.iter_inner_content():
         if isinstance(block, Paragraph):
@@ -125,11 +255,31 @@ def extract_hierarchical_blocks(path: Path) -> list[dict[str, Any]]:
                 # Avoid empty heading titles (e.g. styled Heading with no text)
                 title = text if text else "Untitled"
                 path_stack.append((level, title))
+                # Many docs put video links in heading lines (e.g. "Video Link to X- https://..."). Extract for this section.
+                seen_urls = {ln["url"] for ln in current_links}
+                for link in _extract_links_from_paragraph(para, section_name=path_str_now()):
+                    url = link.get("url", "").strip()
+                    if url and url not in seen_urls:
+                        seen_urls.add(url)
+                        current_links.append(link)
+                if text:
+                    for link in _extract_plain_text_video_links(text, section_name=path_str_now()):
+                        url = link.get("url", "").strip()
+                        if url and url not in seen_urls:
+                            seen_urls.add(url)
+                            current_links.append(link)
             else:
                 if text:
                     current_content.append(text)
                 seen_urls = {ln["url"] for ln in current_links}
+                # 1) Hyperlinks from Word
                 for link in _extract_links_from_paragraph(para, section_name=path_str_now()):
+                    url = link.get("url", "").strip()
+                    if url and url not in seen_urls:
+                        seen_urls.add(url)
+                        current_links.append(link)
+                # 2) Plain-text lines "Title - https://..." (e.g. "Video Link to Track Lead Activity- https://youtu.be/...")
+                for link in _extract_plain_text_video_links(text, section_name=path_str_now()):
                     url = link.get("url", "").strip()
                     if url and url not in seen_urls:
                         seen_urls.add(url)
@@ -138,6 +288,13 @@ def extract_hierarchical_blocks(path: Path) -> list[dict[str, Any]]:
             table_text = _table_to_text(block).strip()
             if table_text:
                 current_content.append(table_text)
+                # Extract video links from table rows (e.g. "Title - URL" or "Title\tURL" per row)
+                seen_urls = {ln["url"] for ln in current_links}
+                for link in _extract_plain_text_video_links(table_text, section_name=path_str_now()):
+                    url = link.get("url", "").strip()
+                    if url and url not in seen_urls:
+                        seen_urls.add(url)
+                        current_links.append(link)
 
     flush_content()
     return blocks

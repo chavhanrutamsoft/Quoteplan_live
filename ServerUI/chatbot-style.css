@@ -158,9 +158,8 @@ body {
   font-size: 18px;
   font-weight: 700;
   margin: 0 0 4px 0 !important;
-  color: #ffffff !important;
   letter-spacing: -0.02em;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+  /* color/gradient from .chat-title-info h1 */
 }
 
 .chat-subtitle {
@@ -282,13 +281,17 @@ body {
 }
 
 .chat-title-info h1 {
-  font-size: 19px;
+  font-size: 20px;
   font-weight: 700;
   margin: 0;
-  color: #ffffff;
-  letter-spacing: -0.02em;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+  background: linear-gradient(135deg, #ffffff 0%, #e0f2fe 50%, #bae6fd 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  letter-spacing: 0.02em;
+  text-shadow: none;
   line-height: 1.2;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.15));
 }
 
 .chat-subtitle {
@@ -331,6 +334,39 @@ body {
 
 .chat-close-btn:active {
   transform: scale(0.95) rotate(90deg);
+}
+
+/* Minimize button - same style as close, no rotate */
+.chat-minimize-btn {
+  background: rgba(255, 255, 255, 0.15);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: white;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  flex-shrink: 0;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1),
+              inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  position: relative;
+  z-index: 1;
+}
+
+.chat-minimize-btn:hover {
+  background: rgba(255, 255, 255, 0.25);
+  border-color: rgba(255, 255, 255, 0.3);
+  transform: scale(1.05);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15),
+              inset 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+
+.chat-minimize-btn:active {
+  transform: scale(0.95);
 }
 
 /* ================================================================
@@ -1460,11 +1496,12 @@ body {
 .input-with-count .char-count {
   position: absolute;
   right: 12px;
-  top: 50%;
-  transform: translateY(-50%);
+  bottom: 10px;
   font-size: 11px;
   color: #9ca3af;
   margin: 0;
+  padding: 0;
+  line-height: 1;
   pointer-events: none;
 }
 .input-with-count .char-count.near-limit {
@@ -1473,7 +1510,7 @@ body {
 
 #questionInput {
   width: 100%;
-  padding: 13px 44px 13px 16px;
+  padding: 13px 50px 13px 16px;
   border: 2px solid #e5e7eb;
   border-radius: 12px;
   font-size: 14px;
@@ -1483,6 +1520,7 @@ body {
   background: #f9fafb;
   line-height: 1.5;
   color: rgba(0, 0, 0, 1);
+  box-sizing: border-box;
 }
 
 #questionInput:focus {
@@ -1525,6 +1563,16 @@ body {
   opacity: 0.5;
   cursor: not-allowed;
   transform: none;
+}
+
+/* Cancel mode: red ✕ button while request is in progress */
+.send-btn.send-btn-cancel {
+  background: #dc2626;
+  box-shadow: 0 2px 8px rgba(220, 38, 38, 0.25);
+}
+.send-btn.send-btn-cancel:hover {
+  background: #b91c1c;
+  box-shadow: 0 6px 16px rgba(220, 38, 38, 0.4);
 }
 
 /* ================================================================

@@ -685,19 +685,18 @@ function addBotResponseFromApi(data) {
   const contentDiv = document.createElement("div")
   contentDiv.className = "message-content answer-formatted"
   let answerHtml = formatAnswer(data.answer || "")
-  // Video link at end of answer only (inside same answer section, title as clickable link; no separate block)
+  // Format: "For more details watch this video: " then video title as clickable link
   const relatedList = data.related_videos && Array.isArray(data.related_videos) ? data.related_videos : (data.related_video_link ? [{ title: "Related video", url: data.related_video_link }] : [])
-  const video = relatedList[0] || null
-  if (video) {
+  relatedList.forEach(function (video) {
     const url = (video.url || video.link) ? String(video.url || video.link).trim() : ""
     if (url) {
       let title = (video.title && String(video.title).trim()) ? String(video.title).trim() : "Watch related video"
       if (title.startsWith("Video: ")) title = title.slice(7).trim() || title
       const safeUrl = url.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
       const safeTitle = title.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
-      answerHtml += '<p class="answer-plain answer-video-at-end">▶ <a class="answer-video-link" href="' + safeUrl + '" target="_blank" rel="noopener noreferrer">' + safeTitle + '</a></p>'
+      answerHtml += '<p class="answer-plain answer-video-at-end">For more details watch this video: <a class="answer-video-link" href="' + safeUrl + '" target="_blank" rel="noopener noreferrer">' + safeTitle + '</a></p>'
     }
-  }
+  })
   contentDiv.innerHTML = answerHtml
   const followUps = data.suggested_follow_ups && Array.isArray(data.suggested_follow_ups) ? data.suggested_follow_ups : []
   if (followUps.length > 0) {
@@ -735,13 +734,14 @@ function addBotResponseFromApi(data) {
   if (!isChatOpen() || !isPageVisible()) incrementUnreadCount()
 }
 
-/** Build video link at end of answer: clickable title only (no separate section). */
+/** Build video link: "For more details watch this video: " then title (clickable). */
 function buildRelatedVideoLink(url, title) {
   if (!url || typeof url !== "string") return null
   const trimmed = url.trim()
   if (!trimmed) return null
   const wrap = document.createElement("p")
   wrap.className = "answer-video-link-wrap"
+  wrap.appendChild(document.createTextNode("For more details watch this video: "))
   const link = document.createElement("a")
   link.className = "answer-video-link"
   link.href = trimmed

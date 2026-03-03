@@ -21,11 +21,11 @@ class Settings(BaseSettings):
     # When set (e.g. http://localhost:6333), use Qdrant server instead of local path. Required for multiple workers.
     qdrant_url: str = ""
     collection_name: str = "chatbot_docs"
-    openai_chat_model: str = "gpt-4o-mini"
+    openai_chat_model: str = "gpt-4.1-mini"
     # Allow slow RAG+LLM for long answers; keep slightly under server timeout (180s)
     openai_timeout_seconds: float = 175.0
     chat_max_tokens: int = 3072  # production: enough for full procedures without truncation
-    # Free local embedding model (sentence-transformers)
+        # Free local embedding model (sentence-transformers)
     embedding_model: str = "all-mpnet-base-v2"
     embedding_dimension: int = 768
     rag_top_k: int = 16  # more candidates for reranker = better retrieval
@@ -96,3 +96,13 @@ def get_section_videos_path() -> Path | None:
     if not p.is_absolute():
         p = PROJECT_ROOT / p
     return p if p.is_file() else None
+
+
+def get_video_titles_path() -> Path:
+    """Path to video_titles.json used for manual video mappings.
+
+    IMPORTANT:
+    - This file is managed manually (not by ingest).
+    - Ingest must never overwrite or modify this file.
+    """
+    return PROJECT_ROOT / "video_titles.json"

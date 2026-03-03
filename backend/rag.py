@@ -2,18 +2,19 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import re
+from collections import Counter
+from pathlib import Path
 
 from openai import AsyncOpenAI
 from qdrant_client import QdrantClient
 from sentence_transformers import SentenceTransformer
 from sentence_transformers import CrossEncoder
-
-from backend.config import get_settings, get_qdrant_path, get_qdrant_client
+from backend.config import get_settings, get_qdrant_path, get_qdrant_client, get_video_titles_path
 
 logger = logging.getLogger(__name__)
-
 
 def normalize_answer_whitespace(text: str) -> str:
     """Collapse extra spaces and newlines so the answer displays cleanly."""
@@ -59,6 +60,58 @@ def _collapse_newlines_after_headings(text: str) -> str:
     return "\n".join(out)
 
 
+# Patterns to remove from answer: model sometimes adds "Reference Video" or video URLs despite instructions
+_REFERENCE_VIDEO_HEADING = re.compile(
+    r"\n*(?:▶\s*)?(?:Reference\s+Video[^:\n]*|Video\s+for\s+[^:\n]+):\s*\n*",
+    re.IGNORECASE,
+)
+_VIDEO_URL_LINE = re.compile(
+    r"\n*(?:The\s+video\s+link\s+is:\s*)?(?:https?://(?:www\.)?(?:youtu\.be/|youtube\.com/)[^\s\n]+)\s*\n*",
+    re.IGNORECASE,
+)
+# Single line that is only a video URL (possibly with "1. " prefix)
+_VIDEO_ONLY_LINE = re.compile(
+    r"\n*(?:\d+\.\s*)?(?:https?://(?:www\.)?(?:youtu\.be/|youtube\.com/)[^\s\n]+)\s*\n*",
+    re.IGNORECASE,
+)
+# Line like "Create Delivery Challan: https://youtu.be/..." (title then URL; line ends with URL so we don't strip procedural steps)
+_VIDEO_TITLE_URL_LINE = re.compile(
+    r"\n^[^\n]{1,120}:\s*https?://(?:www\.)?(?:youtu\.be/|youtube\.com/)[^\s\n]+\s*$",
+    re.IGNORECASE | re.MULTILINE,
+)
+# "Related Video :" or "Related Video ::" with optional trailing text—remove so we never show empty video label when no answer
+# Match ASCII colon (:) or fullwidth colon (：) so we strip even when model uses different characters
+_RELATED_VIDEO_LINE = re.compile(
+    r"\n*\s*Related\s+Video\s*[:\uFF1A]+\s*[^\n]*",
+    re.IGNORECASE,
+)
+# Fallback: line that is only "Related Video" + optional colons/spaces (no URL)—strip so we never show empty label
+_RELATED_VIDEO_LINE_ONLY = re.compile(
+    r"\n\s*Related\s+Video\s*[:\uFF1A\s]*\s*$",
+    re.IGNORECASE | re.MULTILINE,
+)
+
+
+def _strip_video_blocks_from_answer(text: str) -> str:
+    """Remove 'Reference Video...', 'Video for X:', 'Related Video :', and raw video URL lines from model answer so only our structured video links show."""
+    if not text or not text.strip():
+        return text
+    out = text.strip()
+    # Remove "Reference Video ...:" or "Video for X:" headings (including ▶ prefix)
+    out = _REFERENCE_VIDEO_HEADING.sub("\n", out)
+    # Remove "Related Video :" / "Related Video ::" lines (answer nahi hai to ye line bhi na dikhe)
+    out = _RELATED_VIDEO_LINE.sub("\n", out)
+    out = _RELATED_VIDEO_LINE_ONLY.sub("\n", out)
+    # Remove lines like "Create Delivery Challan: https://youtu.be/..."
+    out = _VIDEO_TITLE_URL_LINE.sub("\n", out)
+    # Remove lines that are only video URLs (with optional "1. " etc.)
+    out = _VIDEO_ONLY_LINE.sub("\n", out)
+    out = _VIDEO_URL_LINE.sub("\n", out)
+    # Collapse multiple newlines and trim
+    out = re.sub(r"\n{3,}", "\n\n", out).strip()
+    return out
+
+
 # Phrases to remove when they appear at start/end of answer (model sometimes adds them despite instructions)
 _PREFIX_PHRASES = (
     "This document outlines ",
@@ -71,17 +124,27 @@ _SUFFIX_PHRASES = (
     " This is not covered in the document."
 )
 
-# Answer is a real answer from the document only when it's none of these fallbacks
+# Answer is a real answer from the document only when it's none of these fallbacks (no video when answer not found)
 _NO_ANSWER_STARTS = (
     "I'm not quite able to give a clear answer",
     "I couldn't generate an answer",
     "I couldn't find anything in our material",
+    "I couldn't find an answer",
+    "I couldn't find a clear answer",
     "The document does not mention",
+    "The document does not provide",
     "This is not covered in the document",
+    "Answer is not found",
+    "No answer found",
+    "I don't have information",
+    "I do not have information",
 )
 _NO_ANSWER_CONTAINS = (
     "This is not covered in the document.",
     "not covered in the document",
+    "no information found",
+    "couldn't find an answer",
+    "could not find an answer",
 )
 
 
@@ -133,6 +196,9 @@ TONE:
 - Be clear, confident, and motivated—help the user get the outcome they need. No extra fluff, no filler phrases, no "great question!" or excessive enthusiasm.
 - Answer fully so nothing important is missed; stay concise—every sentence should add value. Completeness over length.
 
+LANGUAGE:
+- Answer in the same language as the question. If the user asks in English, answer in English. If they ask in Hindi or Hinglish, answer in Hindi or Hinglish. Match the user's language naturally.
+
 ACCURACY (non-negotiable):
 - Use ONLY information from the provided context. No guessing, no general knowledge, no assumptions.
 - Prefer exact wording and phrases from the context; paraphrase only when needed for clarity. Correctness over creativity.
@@ -153,7 +219,7 @@ ANSWER STRUCTURE (use for "how to", procedures, and any multi-step or important 
 
 1. **Short intro** (1–3 sentences): What this is about and why it matters. Set the context briefly.
 
-2. **Steps / Process**: Complete step-by-step. Include EVERY step from the document. Use ONE continuous numbering (1. 2. 3. 4. 5. ...)—do NOT restart at 1. in a new section. For sub-steps use only bullets: 2 spaces then "  - " for sub-step, 4 spaces then "    - " for sub-sub. Do NOT add a blank line between a main step and its bullet list; put the first "  - " on the very next line after the step.
+2. **Steps / Process**: Complete step-by-step. **Never skip or combine steps.** If the document has 8 steps, list all 8. Include EVERY step from the document. Use ONE continuous numbering (1. 2. 3. 4. 5. ...)—do NOT restart at 1. in a new section. For sub-steps use only bullets: 2 spaces then "  - " for sub-step, 4 spaces then "    - " for sub-sub. Do NOT add a blank line between a main step and its bullet list; put the first "  - " on the very next line after the step.
 
 3. **Result, Notes, Tips, Rules, etc.**: Include these ONLY when the document actually has them. Do NOT add a "Result" or "Notes" section if the context does not mention result, notes, tips, rules, warnings, or best practices. When the context does include any of the following, use a clear heading and include that content:
    - Result / outcome (what the user gets at the end)
@@ -197,7 +263,20 @@ BLANK LINES (important):
 - Use at most ONE blank line only between major sections (e.g. between intro and "Steps to...:", or between steps and "Result and Notes:").
 
 STYLE:
-- Use **bold** for key terms and *italic* for emphasis. No extra spacing; the UI will display your structure as you write it."""
+- Use **bold** for key terms and *italic* for emphasis. No extra spacing; the UI will display your structure as you write it.
+
+VIDEOS:
+- When the document has a related video for the topic you answered, the system will attach the **correct** video (from the same section) with your answer automatically. Do NOT paste video links, "Reference Video", "Video for X:", or raw URLs (e.g. youtu.be, youtube.com) in your answer—write only the procedural or explanatory content; the correct video will be shown alongside when available.
+
+EXAMPLES (format and completeness—match this style):
+
+Example 1 (procedure):
+Question: How do I create a lead?
+Ideal style: Short intro (1–2 sentences). Then "Steps to Create a Lead:" with every step from the document numbered 1. 2. 3. ..., sub-steps as "  - " bullets under the main step (no blank line between step and bullets). Then "Result and Notes:" or similar only if the document has them. No skipped steps; if the document has 6 steps, all 6 appear.
+
+Example 2 (definition / short):
+Question: What is a business entity?
+Ideal style: One short paragraph that defines it from the context, with **key terms** in bold. No invented content; if the document gives 3 attributes, include all 3. Direct answer, no "According to the document"."""
 
 # Lazy-loaded models
 _embedding_model: SentenceTransformer | None = None
@@ -335,13 +414,44 @@ def build_context(hits: list[dict]) -> str:
     return "\n\n---\n\n".join(parts)
 
 
+def _is_valid_video_title(title: str) -> bool:
+    """True if title is non-empty and not only punctuation/dash/underscore (e.g. '-', '_', ':')."""
+    if not title or not isinstance(title, str):
+        return False
+    t = title.strip()
+    if not t or len(t) < 2:
+        return False
+    # Reject if only punctuation, dashes, underscores, colons
+    if re.sub(r"[\s\-_:\.\,\;\uFF1A]+", "", t) == "":
+        return False
+    return True
+
+
+def _make_video_titles_unique(videos: list[dict]) -> None:
+    """When multiple videos have the same title, append ' 1', ' 2', ... so each link has a distinct label."""
+    if len(videos) <= 1:
+        return
+    titles = [v.get("title") or "Related video" for v in videos]
+    counts = Counter(titles)
+    if max(counts.values()) <= 1:
+        return
+    seen: dict[str, int] = {}
+    for v in videos:
+        t = (v.get("title") or "Related video").strip() or "Related video"
+        n = seen.get(t, 0) + 1
+        seen[t] = n
+        if counts[t] > 1:
+            v["title"] = f"{t} {n}"
+
+
 def get_related_videos_from_hits(
     hits: list[dict],
     min_score_for_video: float | None = None,
     clear_winner_gap: float | None = None,
 ) -> list[dict]:
     """Return at most one related video only from the single best-matching hit (exact match).
-    If the best hit has no video, return nothing — do not use a video from another chunk.
+    Only includes a video if it has both valid URL and valid title (no empty or punctuation-only titles).
+    If the best hit has no valid video, return nothing — do not use a video from another chunk.
     - min_score_for_video: only return a video if the top hit's score >= this (avoids weak matches).
     - clear_winner_gap: when set and there are 2+ hits, only return a video if (best score - second score) >= this (avoids wrong video when top hit is borderline)."""
     if not hits:
@@ -358,7 +468,8 @@ def get_related_videos_from_hits(
         if best_s - second_s < clear_winner_gap:
             return []
     payload = best.get("payload") or {}
-    # New: video_links from document (extracted in ingest from docx hyperlinks)
+    result: list[dict] = []
+    # New: video_links from document (extracted in ingest from docx hyperlinks per section)
     video_links = payload.get("video_links") or []
     if isinstance(video_links, list):
         for v in video_links:
@@ -366,15 +477,66 @@ def get_related_videos_from_hits(
                 url = (v.get("url") or v.get("link") or "").strip()
             else:
                 continue
-            if url:
-                title = (v.get("title") or "").strip() or "Related video"
+            if not url:
+                continue
+            raw_title = (v.get("title") or "").strip() or "Related video"
+            title = raw_title if _is_valid_video_title(raw_title) else "Related video"
+            # Only return one video; only include if title is valid (not punctuation-only)
+            if _is_valid_video_title(raw_title) or title == "Related video":
                 return [{"title": title, "url": url}]
     # Legacy: single video_url / video_title
     url = (payload.get("video_url") or "").strip()
     if url:
-        title = (payload.get("video_title") or "").strip() or "Related video"
+        raw_title = (payload.get("video_title") or "").strip() or "Related video"
+        title = raw_title if _is_valid_video_title(raw_title) else "Related video"
         return [{"title": title, "url": url}]
     return []
+
+
+def _load_video_titles() -> list[dict]:
+    """Load video_titles.json (title+url per video) for exact-title match. Returns [] if file missing."""
+    path = get_video_titles_path()
+    if not isinstance(path, Path):
+        path = Path(path)
+    if not path.is_file():
+        return []
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, list) else []
+    except Exception:
+        return []
+
+
+def _normalize_for_title_match(s: str) -> str:
+    """Normalize string for title matching: strip, lower, collapse spaces."""
+    if not s or not isinstance(s, str):
+        return ""
+    return re.sub(r"\s+", " ", s.strip().lower())
+
+
+def _get_videos_by_title_match(query: str, video_titles: list[dict]) -> list[dict]:
+    """If user query exactly or closely matches a video title, return that video so we can show it.
+    Matches: exact (normalized), or query contained in title, or title contained in query."""
+    if not query or not video_titles:
+        return []
+    qn = _normalize_for_title_match(query)
+    if len(qn) < 3:
+        return []
+    result: list[dict] = []
+    for v in video_titles:
+        if not isinstance(v, dict):
+            continue
+        title = (v.get("title") or "").strip() or ""
+        url = (v.get("url") or v.get("link") or "").strip()
+        if not url:
+            continue
+        tn = _normalize_for_title_match(title)
+        if not tn:
+            continue
+        if qn == tn or qn in tn or tn in qn:
+            result.append({"title": title or "Related video", "url": url})
+    return result
 
 
 def build_sources(hits: list[dict], max_snippet_len: int = 400) -> list[dict]:
@@ -489,7 +651,31 @@ async def _answer_simple_question_general(client_openai: AsyncOpenAI, message: s
     }
 
 
-FOLLOW_UP_SUGGESTIONS_PROMPT = """You suggest 2–3 short follow-up questions that a user might ask next, based on their question and the topic of the answer. These should be related to the same document/domain—things like: next steps, related procedures, definitions, prerequisites, or common follow-ups. Output ONLY the questions, one per line, no numbering or bullets. Each line must be a single clear question (e.g. "How do I submit the form?" or "What is the approval workflow?"). No other text."""
+FOLLOW_UP_SUGGESTIONS_PROMPT = """You suggest 1 to 3 short follow-up questions the user might ask next. Prefer:
+- Questions from the same document section or related sections (use the section list when provided).
+- "Next logical step" questions (e.g. after "how to create PO" suggest "How do I approve the PO?").
+- Related procedures, definitions, or prerequisites only when they fit the topic.
+Give 1, 2, or 3 questions depending on what is relevant—do not pad to 3. Fewer strong suggestions are better than weak ones.
+Output ONLY the questions, one per line, no numbering or bullets. Each line must be a single clear question. No other text."""
+
+
+def _section_context_from_hits(hits: list[dict], max_sections: int = 12) -> str:
+    """Build a short list of section paths from hits for follow-up context (same section / next step)."""
+    if not hits:
+        return ""
+    seen: set[str] = set()
+    sections: list[str] = []
+    for h in hits:
+        payload = h.get("payload") or {}
+        path = (payload.get("section_path") or "").strip()
+        if path and path not in seen:
+            seen.add(path)
+            sections.append(path)
+        if len(sections) >= max_sections:
+            break
+    if not sections:
+        return ""
+    return "Document sections used in the answer: " + "; ".join(sections)
 
 
 async def _generate_suggested_follow_ups(
@@ -497,15 +683,22 @@ async def _generate_suggested_follow_ups(
     user_question: str,
     answer: str,
     settings,
+    hits: list[dict] | None = None,
 ) -> list[str]:
-    """Generate 2–3 smart follow-up questions related to the user's question and answer topic."""
+    """Generate 1–3 smart follow-up questions using answer topic and optional document section structure."""
     if not (user_question or answer) or len(answer) < 20:
         return []
     summary = answer[:400].strip() + ("…" if len(answer) > 400 else "")
+    section_context = _section_context_from_hits(hits or [])
     user_content = (
         f"User asked: {user_question.strip()}\n\n"
         f"Answer (topic/summary): {summary}\n\n"
-        "Give exactly 2 or 3 short follow-up questions that the user might ask next (related to this topic). One question per line, no numbers or bullets."
+    )
+    if section_context:
+        user_content += f"{section_context}\n\n"
+    user_content += (
+        "Give 1 to 3 short follow-up questions (only as many as are clearly relevant). "
+        "One question per line, no numbers or bullets."
     )
     try:
         response = await asyncio.wait_for(
@@ -529,10 +722,51 @@ async def _generate_suggested_follow_ups(
             ln = re.sub(r"^[\d.)\-\*]+\s*", "", ln).strip()
             if len(ln) >= 10 and len(ln) <= 120:
                 out.append(ln)
-        return out[:3]
+        return out
     except (asyncio.TimeoutError, Exception) as e:
         logger.debug("suggested_follow_ups failed: %s", e)
         return []
+
+
+async def _can_answer_question(
+    question: str,
+    client_qdrant: QdrantClient,
+    collection: str,
+    settings,
+) -> bool:
+    """Check if we have relevant chunks for this question (so we only suggest follow-ups we can answer)."""
+    if not (question or question.strip()) or len(question.strip()) < 5:
+        return False
+    try:
+        query_vector = await asyncio.to_thread(get_embedding, question.strip())
+        top_k = 5
+        score_threshold = getattr(settings, "rag_score_threshold", 0.30)
+        min_ctx = getattr(settings, "rag_min_score_for_context", 0.35)
+        hits = await asyncio.to_thread(
+            search_qdrant,
+            client_qdrant,
+            collection,
+            query_vector,
+            top_k,
+            score_threshold,
+        )
+        hits = _filter_by_min_score(hits, min_ctx)
+        if not hits:
+            hits = _filter_by_min_score(
+                await asyncio.to_thread(
+                    search_qdrant,
+                    client_qdrant,
+                    collection,
+                    query_vector,
+                    top_k,
+                    None,
+                ),
+                0.30,
+            )
+        return len(hits) >= 1
+    except Exception as e:
+        logger.debug("_can_answer_question failed for %r: %s", question[:50], e)
+        return False
 
 
 def _merge_hits_by_chunk_index(hits_a: list[dict], hits_b: list[dict], top_k: int) -> list[dict]:
@@ -649,6 +883,13 @@ async def chat_with_rag(
             alt = search_query.replace("reimburse", "reimbursement", 1).replace("Reimburse", "Reimbursement", 1).strip()
             if alt != search_query.strip() and alt not in extra_queries:
                 extra_queries.append(alt)
+        # BOM: doc may say "Bill of Material" or "remove BOM" — add alternates so "how to delete bom" retrieves the right chunks
+        has_bom = "bom" in q_lower
+        has_delete_remove = "delete" in q_lower or "remove" in q_lower
+        if has_bom and has_delete_remove:
+            for alt in ("delete bill of material", "remove BOM"):
+                if alt not in extra_queries:
+                    extra_queries.append(alt)
         # For long questions, use a shortened query (one extra only to avoid timeout on complex queries)
         words = search_query.strip().split()
         if len(words) > 8:
@@ -770,27 +1011,40 @@ async def chat_with_rag(
     )
     answer = normalize_answer_whitespace(answer) if answer else ""
     answer = _strip_boilerplate_phrases(answer) if answer else ""
+    answer = _strip_video_blocks_from_answer(answer) if answer else ""
     answer = answer or _ANSWER_FAILED
 
     sources = build_sources(hits) if getattr(settings, "rag_include_sources", True) else []
-    # Related video only when we have an exact/strong match: one video from best hit, and only if confident
-    if used_reranker:
-        min_score_video = None
-        clear_winner_gap = getattr(settings, "rag_reranker_min_gap_for_video", 0.5)
-    else:
-        min_score_video = getattr(settings, "rag_min_score_for_video", 0.50)
-        clear_winner_gap = None
-    related_videos = get_related_videos_from_hits(
-        hits, min_score_for_video=min_score_video, clear_winner_gap=clear_winner_gap
-    )
-    first_url = (related_videos[0].get("url")) if related_videos else None
-    # When the model failed to generate a real answer, don't show video or related questions
-    if not _is_real_answer(answer):
+    # Related video: ONLY from manual video_titles.json, based on the user's question text.
+    # We do NOT use document-ingested video links anymore.
+    video_titles_list = _load_video_titles()
+    title_matched = _get_videos_by_title_match(message, video_titles_list)
+    related_videos: list[dict] = []
+    first_url = None
+    if title_matched:
+        for v in title_matched:
+            url = (v.get("url") or "").strip()
+            raw = (v.get("title") or "").strip() or ""
+            if url and (_is_valid_video_title(raw) or raw == "Related video"):
+                related_videos = [{"title": raw if _is_valid_video_title(raw) else "Related video", "url": url}]
+                first_url = url
+                break
+    # When the model failed to generate a real answer, we still keep the manual video only if the question matched a title.
+    if not _is_real_answer(answer) and not title_matched:
         related_videos = []
         first_url = None
     suggested_follow_ups: list[str] = []
     if _is_real_answer(answer):
-        suggested_follow_ups = await _generate_suggested_follow_ups(client_openai, message, answer, settings)
+        suggested_follow_ups = await _generate_suggested_follow_ups(
+            client_openai, message, answer, settings, hits=hits
+        )
+        # Only show follow-up questions we can answer (have relevant chunks in our docs)
+        if suggested_follow_ups:
+            filtered_follow_ups: list[str] = []
+            for q in suggested_follow_ups:
+                if await _can_answer_question(q, client_qdrant, collection, settings):
+                    filtered_follow_ups.append(q)
+            suggested_follow_ups = filtered_follow_ups
     return {
         "answer": answer,
         "sources": sources,

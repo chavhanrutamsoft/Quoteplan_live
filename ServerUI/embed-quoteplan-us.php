@@ -22,8 +22,8 @@ $quoteplan_domain   = trim($quoteplan_domain) ?: 'quoteplan.us';
 <link rel="stylesheet" href="https://quoteplan.us/Chatbot/chatbot-style.css?v=6">
 
 <!-- Live values: read by chatbot-script.js from these hidden inputs -->
-<input type="hidden" id="username_chatbot" value="<?php echo htmlspecialchars($quoteplan_username); ?>">
-<input type="hidden" id="domain_chatbot" value="<?php echo htmlspecialchars($quoteplan_domain); ?>">
+<input type="hidden" id="username_chatbot" name="username" value="<?php echo $full_name; ?>">
+    <input type="hidden" id="domain_chatbot" name="username" value="<?php echo $instance_name;?>">
 
 <button id="chatToggleBtn" class="chat-toggle-btn" aria-label="Open chatbot" title="Open AI Assistant">
     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -54,6 +54,11 @@ $quoteplan_domain   = trim($quoteplan_domain) ?: 'quoteplan.us';
             </div>
         </div>
         <div class="chat-header-actions">
+            <button id="chatMinimizeBtn" class="chat-minimize-btn" aria-label="Minimize chatbot" title="Minimize">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M19 13H5v-2h14v2z" fill="currentColor"/>
+                </svg>
+            </button>
             <button id="chatCloseBtn" class="chat-close-btn" aria-label="Close chatbot" title="Close">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
                     <path d="M19 6.41L17.59 5L12 10.59L6.41 5L5 6.41L10.59 12L5 17.59L6.41 19L12 13.41L17.59 19L19 17.59L13.41 12L19 6.41Z" fill="currentColor"/>

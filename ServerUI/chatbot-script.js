@@ -11,6 +11,7 @@ const sendBtn = document.getElementById("sendBtn")
 const chatToggleBtn = document.getElementById("chatToggleBtn")
 const chatWidget = document.getElementById("chatWidget")
 const chatCloseBtn = document.getElementById("chatCloseBtn")
+const chatMinimizeBtn = document.getElementById("chatMinimizeBtn")
 const unreadBadge = document.getElementById("unreadBadge")
 const chatMessagesWrapper = document.querySelector(".chat-messages-wrapper")
 const closeChatModal = document.getElementById("closeChatModal")
@@ -182,11 +183,11 @@ function incrementUnreadCount() {
 }
 
 function showCloseChatModal() {
-  closeChatModal.classList.add("show")
+  if (closeChatModal) closeChatModal.classList.add("show")
 }
 
 function hideCloseChatModal() {
-  closeChatModal.classList.remove("show")
+  if (closeChatModal) closeChatModal.classList.remove("show")
 }
 
 var selectedFeedbackStars = 0
@@ -225,15 +226,39 @@ function sendFeedbackToBackend(stars) {
   return fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: body }).catch(function () { return null })
 }
 
+function getChatbotDomainAndUsername() {
+  var domainEl = document.getElementById("domain_chatbot")
+  var userEl = document.getElementById("username_chatbot")
+  var domain_chatbot = (domainEl && domainEl.value) || (typeof window !== "undefined" && window.QUOTEPLAN_DOMAIN_CHATBOT) || "domain_chatbot"
+  var username_chatbot = (userEl && userEl.value) || (typeof window !== "undefined" && window.QUOTEPLAN_USERNAME_CHATBOT) || "username_chatbot"
+  return { domain_chatbot: domain_chatbot || "domain_chatbot", username_chatbot: username_chatbot || "username_chatbot" }
+}
+
+function logFeedbackToLiveQa(stars) {
+  if (!CHATBOT_CONFIG.liveQaUrl || stars < 1 || stars > 5) return Promise.resolve()
+  var attrs = getChatbotDomainAndUsername()
+  return fetch(CHATBOT_CONFIG.liveQaUrl, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      type: "feedback",
+      stars: stars,
+      domain_chatbot: attrs.domain_chatbot,
+      username_chatbot: attrs.username_chatbot
+    })
+  }).catch(function () {})
+}
+
 function onFeedbackSubmit() {
   if (selectedFeedbackStars < 1 || selectedFeedbackStars > 5) return
   if (feedbackSubmitBtn) feedbackSubmitBtn.disabled = true
-  sendFeedbackToBackend(selectedFeedbackStars).then(function () {
-    hideFeedbackScreen()
-    showCloseChatModal()
-  }).finally(function () {
-    if (feedbackSubmitBtn) feedbackSubmitBtn.disabled = false
-  })
+  var stars = selectedFeedbackStars
+  // Always close feedback UI and show close modal immediately (works even if API hangs or fails)
+  hideFeedbackScreen()
+  showCloseChatModal()
+  if (feedbackSubmitBtn) feedbackSubmitBtn.disabled = false
+  sendFeedbackToBackend(stars).catch(function () {})
+  logFeedbackToLiveQa(stars).catch(function () {})
 }
 
 function onFeedbackSkip() {
@@ -313,16 +338,19 @@ chatToggleBtn.addEventListener("click", function () {
   hideFeedbackScreen()
   openChat()
 })
-chatCloseBtn.addEventListener("click", showFeedbackScreen)
-clearAndCloseBtn.addEventListener("click", clearChatAndClose)
-keepAndCloseBtn.addEventListener("click", keepChatAndClose)
-cancelCloseBtn.addEventListener("click", hideCloseChatModal)
+if (chatMinimizeBtn) chatMinimizeBtn.addEventListener("click", function () {
+  closeChat()
+})
+if (chatCloseBtn) chatCloseBtn.addEventListener("click", showFeedbackScreen)
+if (clearAndCloseBtn) clearAndCloseBtn.addEventListener("click", clearChatAndClose)
+if (keepAndCloseBtn) keepAndCloseBtn.addEventListener("click", keepChatAndClose)
+if (cancelCloseBtn) cancelCloseBtn.addEventListener("click", hideCloseChatModal)
 if (feedbackSubmitBtn) feedbackSubmitBtn.addEventListener("click", onFeedbackSubmit)
 if (feedbackSkipBtn) feedbackSkipBtn.addEventListener("click", onFeedbackSkip)
 setupFeedbackStars()
 
 // Close modal when clicking outside (but keep it inside chatbot)
-closeChatModal.addEventListener("click", function (e) {
+if (closeChatModal) closeChatModal.addEventListener("click", function (e) {
   if (e.target === closeChatModal) hideCloseChatModal()
 })
 
@@ -333,7 +361,7 @@ document.addEventListener("keydown", function (e) {
     hideFeedbackScreen()
     return
   }
-  if (closeChatModal.classList.contains("show")) hideCloseChatModal()
+  if (closeChatModal && closeChatModal.classList.contains("show")) hideCloseChatModal()
 })
 
 /* ================================================================
@@ -893,7 +921,28 @@ function resetChatbotRequestState() {
   if (loadingIndicator) loadingIndicator.remove()
   isAnswerInProgress = false
   if (questionInput) questionInput.disabled = false
-  if (sendBtn) sendBtn.disabled = false
+  setSendButtonCancelMode(false)
+}
+
+/** Send button icon HTML (restore after cancel mode). */
+const SEND_BTN_ICON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M16.6915026,12.4744748 L3.50612381,13.2599618 C3.19218622,13.2599618 3.03521743,13.4170592 3.03521743,13.5741566 L1.15159189,20.0151496 C0.8376543,20.8006365 0.99,21.89 1.77946707,22.52 C2.41,22.99 3.50612381,23.1 4.13399899,22.8429026 L21.714504,14.0454487 C22.6563168,13.5741566 23.1272231,12.6315722 22.9702544,11.6889879 L4.13399899,1.16346272 C3.34915502,0.9 2.40734225,1.00636533 1.77946707,1.4776575 C0.994623095,2.10604706 0.837654326,3.0486314 1.15159189,3.99021575 L3.03521743,10.4311088 C3.03521743,10.5882061 3.19218622,10.7453035 3.50612381,10.7453035 L16.6915026,11.5307904 C16.6915026,11.5307904 17.1624089,11.5307904 17.1624089,12.0020826 C17.1624089,12.4744748 16.6915026,12.4744748 16.6915026,12.4744748 Z" fill="currentColor"/></svg>'
+const CANCEL_BTN_ICON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M19 6.41L17.59 5L12 10.59L6.41 5L5 6.41L10.59 12L5 17.59L6.41 19L12 13.41L17.59 19L19 17.59L13.41 12L19 6.41Z" fill="currentColor"/></svg>'
+
+function setSendButtonCancelMode(active) {
+  if (!sendBtn) return
+  if (active) {
+    sendBtn.disabled = false
+    sendBtn.classList.add("send-btn-cancel")
+    sendBtn.innerHTML = CANCEL_BTN_ICON
+    sendBtn.setAttribute("aria-label", "Cancel request")
+    sendBtn.setAttribute("title", "Cancel request")
+  } else {
+    sendBtn.classList.remove("send-btn-cancel")
+    sendBtn.innerHTML = SEND_BTN_ICON
+    sendBtn.setAttribute("aria-label", "Send message")
+    sendBtn.setAttribute("title", "Send message")
+    sendBtn.disabled = false
+  }
 }
 
 function showLoadingIndicator() {
@@ -921,20 +970,8 @@ function showLoadingIndicator() {
   loadingMessage.className = "loading-message"
   loadingMessage.id = "loading-message"
   loadingMessage.style.cssText = "font-size:11px;color:#666;margin-top:6px;"
+  loadingMessage.textContent = "Eva is typing…"
   body.appendChild(loadingMessage)
-
-  const cancelWrap = document.createElement("div")
-  cancelWrap.style.cssText = "margin-top:10px;"
-  const cancelBtn = document.createElement("button")
-  cancelBtn.type = "button"
-  cancelBtn.className = "cancel-chat-btn"
-  cancelBtn.textContent = "Cancel"
-  cancelBtn.style.cssText = "font-size:12px;padding:6px 12px;cursor:pointer;background:#eee;border:1px solid #ccc;border-radius:6px;color:#333;"
-  cancelBtn.onclick = function () {
-    if (currentChatAbortController) currentChatAbortController.abort()
-  }
-  cancelWrap.appendChild(cancelBtn)
-  body.appendChild(cancelWrap)
 
   messageDiv.appendChild(body)
   if (messagesContainer) messagesContainer.appendChild(messageDiv)
@@ -943,7 +980,7 @@ function showLoadingIndicator() {
   loadingLongWaitTimeoutId = setTimeout(() => {
     loadingLongWaitTimeoutId = null
     const el = document.getElementById("loading-message")
-    if (el && document.getElementById("loading-indicator")) el.textContent = "Still thinking… Complex questions can take up to 3 minutes. You can wait or tap Cancel to stop."
+    if (el && document.getElementById("loading-indicator")) el.textContent = "Still thinking… Complex questions can take up to 1 minute. Tap the ✕ button to stop."
   }, 6000)
 
   var safetyMs = (CHATBOT_CONFIG && CHATBOT_CONFIG.fetchTimeoutMs ? CHATBOT_CONFIG.fetchTimeoutMs : 90000) + 20000
@@ -964,6 +1001,7 @@ function removeLoadingIndicator() {
   }
   const loadingIndicator = document.getElementById("loading-indicator")
   if (loadingIndicator) loadingIndicator.remove()
+  setSendButtonCancelMode(false)
 }
 
 /* ================================================================
@@ -1016,6 +1054,8 @@ function saveChatToHistory(question, answer) {
 
 /** AbortController for current chat request; Cancel button and timeout use this so UI can recover. */
 let currentChatAbortController = null
+/** Set when user cancels via the red ✕ send button; read in catch to show "Cancelled." message. */
+let cancelRequestedByUser = false
 let currentChatTimeoutId = null
 /** Reconnection polling after backend disconnect (e.g. server restart). */
 let reconnectionPollId = null
@@ -1092,6 +1132,13 @@ async function sendMessage(event) {
     event.preventDefault()
     event.stopPropagation()
   }
+  // When a request is in progress, Send button shows red ✕ — clicking it cancels the request
+  if (isAnswerInProgress) {
+    cancelRequestedByUser = true
+    if (currentChatAbortController) currentChatAbortController.abort()
+    setSendButtonCancelMode(false)
+    return
+  }
   const inputEl = document.getElementById("questionInput")
   const containerEl = document.getElementById("messagesContainer")
   if (!inputEl || !containerEl) return
@@ -1099,8 +1146,26 @@ async function sendMessage(event) {
   const question = raw.slice(0, QUESTION_MAX_LENGTH).trim()
   if (!question) return
 
-  // Prevent double-send: block while a request is in progress (avoids stuck UI / duplicate requests)
-  if (isAnswerInProgress) return
+  // Handle simple farewell messages locally (no backend call), similar to greeting behavior
+  const lowerQ = question.toLowerCase()
+  const isSimpleFarewell =
+    /^(by|bye|bye bye|good ?bye|goodnight|good night|see you|see ya|cya|talk to you later|ttyl|good evening|good morning)$/i.test(
+      lowerQ,
+    )
+  if (isSimpleFarewell) {
+    // Show user's message
+    addMessage(question, true)
+    // Personalized farewell from Eva
+    const name = getChatbotDisplayName()
+    const farewellText = name
+      ? `Goodbye ${name}! It was great helping you today.`
+      : "Goodbye! It was great helping you today."
+    addMessage(farewellText, false, false)
+    inputEl.value = ""
+    updateQuestionCharCount()
+    return
+  }
+
   isAnswerInProgress = true
 
   lastQuestion = question
@@ -1124,7 +1189,7 @@ async function sendMessage(event) {
   updateQuestionCharCount()
   questionInput.disabled = true
   showLoadingIndicator()
-  sendBtn.disabled = true
+  setSendButtonCancelMode(true)
 
   // Serve from cache if user asked the same question before (no API call)
   const cacheKey = getResponseCacheKey(question)
@@ -1143,7 +1208,7 @@ async function sendMessage(event) {
     if (typeof scrollToBottom === "function") scrollToBottom()
     isAnswerInProgress = false
     questionInput.disabled = false
-    sendBtn.disabled = false
+    setSendButtonCancelMode(false)
     removeLoadingIndicator()
     questionInput.focus()
     return
@@ -1156,14 +1221,6 @@ async function sendMessage(event) {
   }, CHATBOT_CONFIG.fetchTimeoutMs)
 
   let userCancelled = false
-  const cancelBtnEl = document.querySelector(".cancel-chat-btn")
-  if (cancelBtnEl) {
-    const onCancel = function () {
-      userCancelled = true
-      cancelBtnEl.removeEventListener("click", onCancel)
-    }
-    cancelBtnEl.addEventListener("click", onCancel)
-  }
 
   let answerShownThisRequest = false
   try {
@@ -1173,7 +1230,6 @@ async function sendMessage(event) {
     const username_chatbot = (userEl && userEl.value) || (typeof window !== "undefined" && window.QUOTEPLAN_USERNAME_CHATBOT) || ""
     const payload = {
       question,
-      session_id: getSessionId(),
       top_k: DEFAULT_TOP_K,
       domain_chatbot: domain_chatbot || "domain_chatbot",
       username_chatbot: username_chatbot || "username_chatbot",
@@ -1276,6 +1332,7 @@ async function sendMessage(event) {
         if (typeof scrollToBottom === "function") scrollToBottom()
       }
       saveChatToHistory(question, data.answer || "")
+      // Auto-call live Q&A tracker: send only this one question/answer (no history) to avoid duplicates in DB
       if (CHATBOT_CONFIG.liveQaUrl) {
         fetch(CHATBOT_CONFIG.liveQaUrl, {
           method: "POST",
@@ -1283,11 +1340,10 @@ async function sendMessage(event) {
           body: JSON.stringify({
             question,
             answer: data.answer || "",
-            retrieved_chunks: data.retrieved_chunks || 0,
             is_answered: data.is_answered !== false,
             domain_chatbot: payload.domain_chatbot || "domain_chatbot",
             username_chatbot: payload.username_chatbot || "username_chatbot",
-            session_id: getSessionId(),
+      
           }),
         }).catch(function () {})
       }
@@ -1299,6 +1355,10 @@ async function sendMessage(event) {
       if (typeof scrollToBottom === "function") scrollToBottom()
     }
   } catch (err) {
+    if (cancelRequestedByUser) {
+      userCancelled = true
+      cancelRequestedByUser = false
+    }
     if (currentChatTimeoutId) {
       clearTimeout(currentChatTimeoutId)
       currentChatTimeoutId = null
@@ -1344,7 +1404,7 @@ async function sendMessage(event) {
     currentChatAbortController = null
     isAnswerInProgress = false
     questionInput.disabled = false
-    sendBtn.disabled = false
+    setSendButtonCancelMode(false)
     removeLoadingIndicator()
     questionInput.focus()
   }
@@ -1552,16 +1612,17 @@ async function addStructuredResponse(data) {
     await yieldToMain()
   }
 
-  // Video link inside same answer section (ansBox/stepBox), not below as separate block; title as clickable link
+  // All related video links inside same answer section (ansBox/stepBox), not below as separate block; title as clickable link
   const relatedList = data.related_videos && Array.isArray(data.related_videos) ? data.related_videos : (data.related_video_link ? [{ title: "Watch related video", url: data.related_video_link }] : [])
-  const video = relatedList[0] || null
-  if (video) {
+  const appendTo = lastAnswerSection || contentDiv
+  relatedList.forEach(function (video) {
     const url = (video.url || video.link) ? String(video.url || video.link).trim() : ""
     if (url) {
       let title = (video.title && String(video.title).trim()) ? String(video.title).trim() : "Watch related video"
       if (title.startsWith("Video: ")) title = title.slice(7).trim() || title
       const wrap = document.createElement("p")
       wrap.className = "answer-plain answer-video-at-end"
+      wrap.appendChild(document.createTextNode("For more details watch this video: "))
       const link = document.createElement("a")
       link.href = url
       link.target = "_blank"
@@ -1569,12 +1630,10 @@ async function addStructuredResponse(data) {
       link.className = "answer-video-link"
       link.textContent = title
       link.setAttribute("aria-label", "Open video: " + link.textContent)
-      wrap.appendChild(document.createTextNode("▶ "))
       wrap.appendChild(link)
-      const appendTo = lastAnswerSection || contentDiv
       appendTo.appendChild(wrap)
     }
-  }
+  })
 
   const followUps = data.suggested_follow_ups && Array.isArray(data.suggested_follow_ups) ? data.suggested_follow_ups : []
   if (followUps.length > 0) {
