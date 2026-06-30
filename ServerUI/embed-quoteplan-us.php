@@ -1,25 +1,25 @@
 <?php
 /**
- * QuotePlan Chatbot embed for quoteplan.us
+ * QuotePlan Chatbot embed for quoteplan.net
  * Uses LIVE username_chatbot and domain_chatbot from your app (no dummy values).
  *
  * Before including this file, set in your app:
  *   $quoteplan_chatbot_username = 'current logged-in user name';  // or '' for guest
- *   (optional) $quoteplan_chatbot_domain = $_SERVER['HTTP_HOST'] ?? 'quoteplan.us';
+ *   (optional) $quoteplan_chatbot_domain = $_SERVER['HTTP_HOST'] ?? 'quoteplan.net';
  *
  * Or use session: $quoteplan_chatbot_username = $_SESSION['user_name'] ?? '';
  */
 $quoteplan_username = isset($quoteplan_chatbot_username) ? (string) $quoteplan_chatbot_username : '';
-$quoteplan_domain  = isset($quoteplan_chatbot_domain)  ? (string) $quoteplan_chatbot_domain  : (isset($_SERVER['HTTP_HOST']) ? (string) $_SERVER['HTTP_HOST'] : 'quoteplan.us');
+$quoteplan_domain  = isset($quoteplan_chatbot_domain)  ? (string) $quoteplan_chatbot_domain  : (isset($_SERVER['HTTP_HOST']) ? (string) $_SERVER['HTTP_HOST'] : 'quoteplan.net');
 $quoteplan_username = trim($quoteplan_username);
-$quoteplan_domain   = trim($quoteplan_domain) ?: 'quoteplan.us';
+$quoteplan_domain   = trim($quoteplan_domain) ?: 'quoteplan.net';
 ?>
 <!-- chatbot code -->
 <!-- ================================================================
      QUOTEPLAN AI CHATBOT - EMBEDDED WIDGET (live username + domain from server)
      ================================================================ -->
 
-<link rel="stylesheet" href="https://quoteplan.us/Chatbot/chatbot-style.css?v=6">
+<link rel="stylesheet" href="https://quoteplan.net/Chatbot/chatbot-style.css?v=6">
 
 <!-- Live values: read by chatbot-script.js from these hidden inputs -->
 <input type="hidden" id="username_chatbot" name="username" value="<?php echo $full_name; ?>">
@@ -146,17 +146,17 @@ $quoteplan_domain   = trim($quoteplan_domain) ?: 'quoteplan.us';
     </div>
 </div>
 
-<!-- Config: chat from quoteplan.ai, live QA log on quoteplan.us. Script reads username/domain from #username_chatbot, #domain_chatbot above. -->
+<!-- Config: chat from quoteplan.ai, live QA log on quoteplan.net. Script reads username/domain from #username_chatbot, #domain_chatbot above. -->
 <script>
 window.QUOTEPLAN_CHATBOT_API_URL = "https://quoteplan.ai/api/chat";
 window.QUOTEPLAN_CHATBOT_HEALTH_URL = "https://quoteplan.ai/api/health";
 window.QUOTEPLAN_CHATBOT_FEEDBACK_URL = "https://quoteplan.ai/api/feedback";
-window.QUOTEPLAN_CHATBOT_LIVE_QA_URL = "https://quoteplan.us/Chatbot/live-qa-track.php";
+window.QUOTEPLAN_CHATBOT_LIVE_QA_URL = "https://quoteplan.net/Chatbot/live-qa-track.php";
 (function(){
   var u = document.getElementById("username_chatbot"); var d = document.getElementById("domain_chatbot");
   if (u && u.value) window.QUOTEPLAN_USERNAME_CHATBOT = u.value;
   if (d && d.value) window.QUOTEPLAN_DOMAIN_CHATBOT = d.value;
 })();
 </script>
-<script src="https://quoteplan.us/Chatbot/chatbot-script.js?v=3"></script>
+<script src="https://quoteplan.net/Chatbot/chatbot-script.js?v=3"></script>
 <!-- end chatbot -->

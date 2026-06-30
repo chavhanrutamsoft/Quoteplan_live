@@ -21,15 +21,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
 }
 
 $servername = "localhost";
-$username = "quotep9_root";
-$password = 'w8QSvaB!mOx_';
-$dbname = "quotep9_quickbooks";
+$username = "quotep7_root";
+$password = 'D[&%jC*SAyhq';
+$dbname = "quotep7_quickbooks";
 $conn = mysqli_connect($servername, $username, $password, $dbname);
 
 $LOG_FILE = __DIR__ . '/live_qa_log.json';
 $MAX_ENTRIES = 5000; // cap log size
 
-/** Normalize one log entry to only the 6 allowed fields. domain_chatbot from request or current host (e.g. quoteplan.us). */
+/** Normalize one log entry to only the 6 allowed fields. domain_chatbot from request or current host (e.g. quoteplan.net). */
 function normalize_entry($e) {
     $question = isset($e['question']) ? trim((string) $e['question']) : '';
     $answer   = isset($e['answer'])   ? (string) $e['answer'] : '';

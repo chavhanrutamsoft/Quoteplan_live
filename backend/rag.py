@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import difflib
 import json
 import logging
 import re
@@ -13,6 +14,7 @@ from qdrant_client import QdrantClient
 from sentence_transformers import SentenceTransformer
 from sentence_transformers import CrossEncoder
 from backend.config import get_settings, get_qdrant_path, get_qdrant_client, get_video_titles_path
+from backend.project_scope import CHATBOT_DATA_SCOPE_NOTE_EN, is_default_full_history_api_window
 
 logger = logging.getLogger(__name__)
 
@@ -20,15 +22,12 @@ def normalize_answer_whitespace(text: str) -> str:
     """Collapse extra spaces and newlines so the answer displays cleanly."""
     if not text or not text.strip():
         return text.strip() if text else ""
-    # Collapse multiple newlines to at most 2 (one blank line between paragraphs)
     normalized = re.sub(r"\n{3,}", "\n\n", text)
-    # Collapse multiple spaces/tabs to a single space
     normalized = re.sub(r"[ \t]+", " ", normalized)
-    # Strip each line's trailing space and strip overall
     normalized = "\n".join(line.rstrip() for line in normalized.split("\n"))
     normalized = normalized.strip()
-    # Remove extra blank lines after section headings (heading line ending with : then \n\n+ → \n)
     normalized = _collapse_newlines_after_headings(normalized)
+    normalized = _collapse_step_bullet_gaps(normalized)
     return normalized
 
 
@@ -42,7 +41,6 @@ def _collapse_newlines_after_headings(text: str) -> str:
     while i < len(lines):
         line = lines[i]
         out.append(line)
-        # Is this line a section heading? (ends with :, and either ##/### or short and not a numbered step)
         stripped = line.strip()
         is_heading = (
             stripped.endswith(":")
@@ -51,16 +49,35 @@ def _collapse_newlines_after_headings(text: str) -> str:
         )
         i += 1
         if is_heading:
-            # Skip any following blank lines so we don't add extra space after heading
             while i < len(lines) and not lines[i].strip():
                 i += 1
             if i < len(lines) and out:
-                # Ensure single newline before next content (already have one from the line we added)
                 pass
     return "\n".join(out)
 
 
-# Patterns to remove from answer: model sometimes adds "Reference Video" or video URLs despite instructions
+def _collapse_step_bullet_gaps(text: str) -> str:
+    """Remove blank lines between a numbered step and its indented bullet/sub-step."""
+    if not text or "\n" not in text:
+        return text
+    out = text
+    # 1. Step line + blank line + "  - bullet"  -> no blank line
+    out = re.sub(
+        r"(^\s*\d+\.\s+[^\n]+)\n{2,}(\s{2,}[-•*]\s+\S)",
+        r"\1\n\2",
+        out,
+        flags=re.MULTILINE,
+    )
+    # 2. Step line + blank line + indented numeric sub-step (e.g. "  1.1 ...")
+    out = re.sub(
+        r"(^\s*\d+\.\s+[^\n]+)\n{2,}(\s{2,}\d+\.\d+\.?\s+\S)",
+        r"\1\n\2",
+        out,
+        flags=re.MULTILINE,
+    )
+    return out
+
+
 _REFERENCE_VIDEO_HEADING = re.compile(
     r"\n*(?:▶\s*)?(?:Reference\s+Video[^:\n]*|Video\s+for\s+[^:\n]+):\s*\n*",
     re.IGNORECASE,
@@ -69,23 +86,18 @@ _VIDEO_URL_LINE = re.compile(
     r"\n*(?:The\s+video\s+link\s+is:\s*)?(?:https?://(?:www\.)?(?:youtu\.be/|youtube\.com/)[^\s\n]+)\s*\n*",
     re.IGNORECASE,
 )
-# Single line that is only a video URL (possibly with "1. " prefix)
 _VIDEO_ONLY_LINE = re.compile(
     r"\n*(?:\d+\.\s*)?(?:https?://(?:www\.)?(?:youtu\.be/|youtube\.com/)[^\s\n]+)\s*\n*",
     re.IGNORECASE,
 )
-# Line like "Create Delivery Challan: https://youtu.be/..." (title then URL; line ends with URL so we don't strip procedural steps)
 _VIDEO_TITLE_URL_LINE = re.compile(
     r"\n^[^\n]{1,120}:\s*https?://(?:www\.)?(?:youtu\.be/|youtube\.com/)[^\s\n]+\s*$",
     re.IGNORECASE | re.MULTILINE,
 )
-# "Related Video :" or "Related Video ::" with optional trailing text—remove so we never show empty video label when no answer
-# Match ASCII colon (:) or fullwidth colon (：) so we strip even when model uses different characters
 _RELATED_VIDEO_LINE = re.compile(
     r"\n*\s*Related\s+Video\s*[:\uFF1A]+\s*[^\n]*",
     re.IGNORECASE,
 )
-# Fallback: line that is only "Related Video" + optional colons/spaces (no URL)—strip so we never show empty label
 _RELATED_VIDEO_LINE_ONLY = re.compile(
     r"\n\s*Related\s+Video\s*[:\uFF1A\s]*\s*$",
     re.IGNORECASE | re.MULTILINE,
@@ -97,22 +109,16 @@ def _strip_video_blocks_from_answer(text: str) -> str:
     if not text or not text.strip():
         return text
     out = text.strip()
-    # Remove "Reference Video ...:" or "Video for X:" headings (including ▶ prefix)
     out = _REFERENCE_VIDEO_HEADING.sub("\n", out)
-    # Remove "Related Video :" / "Related Video ::" lines (answer nahi hai to ye line bhi na dikhe)
     out = _RELATED_VIDEO_LINE.sub("\n", out)
     out = _RELATED_VIDEO_LINE_ONLY.sub("\n", out)
-    # Remove lines like "Create Delivery Challan: https://youtu.be/..."
     out = _VIDEO_TITLE_URL_LINE.sub("\n", out)
-    # Remove lines that are only video URLs (with optional "1. " etc.)
     out = _VIDEO_ONLY_LINE.sub("\n", out)
     out = _VIDEO_URL_LINE.sub("\n", out)
-    # Collapse multiple newlines and trim
     out = re.sub(r"\n{3,}", "\n\n", out).strip()
     return out
 
 
-# Phrases to remove when they appear at start/end of answer (model sometimes adds them despite instructions)
 _PREFIX_PHRASES = (
     "This document outlines ",
     "This document outlines\n",
@@ -146,18 +152,90 @@ _NO_ANSWER_CONTAINS = (
     "couldn't find an answer",
     "could not find an answer",
 )
+# Phrases anywhere in the reply that mean the bot could not answer from QuotePlan docs.
+_NO_ANSWER_ANYWHERE = (
+    "not from the document",
+    "not a feature covered",
+    "not available in quoteplan",
+    "not mentioned in quoteplan",
+    "not part of quoteplan",
+    "outside the scope of quoteplan",
+    "please try rephrasing",
+    "try rephrasing or ask",
+    "no relevant information",
+    "no specific information",
+    "unable to find",
+    "cannot find information",
+    "can not find information",
+    "i don't know",
+    "i do not know",
+)
 
 
-def _is_real_answer(answer: str) -> bool:
+def _answer_indicates_not_in_document(answer: str) -> bool:
+    """True when the model says the topic is missing from docs/context (any position in the reply)."""
+    a = answer.strip().lower().rstrip(".")
+    if not a:
+        return False
+    markers = (
+        "not covered in the document",
+        "this is not covered in the document",
+        "the document does not mention",
+        "the document does not provide",
+        "the context does not provide",
+        "the context does not contain",
+        "does not detail how to",
+        "is not covered in the document",
+        "is not covered in quoteplan",
+        "not covered in quoteplan",
+        "does not cover this",
+        "doesn't cover this",
+        "does not include information",
+        "doesn't include information",
+    )
+    return any(m in a for m in markers)
+
+
+def _answer_indicates_no_match(answer: str) -> bool:
+    """True when the reply is a fallback / missing-answer response (suppress video links)."""
+    if not answer or not answer.strip():
+        return True
+    a = answer.strip()
+    if _answer_indicates_not_in_document(a):
+        return True
+    for start in _NO_ANSWER_STARTS:
+        if a.startswith(start):
+            return True
+    for phrase in _NO_ANSWER_CONTAINS:
+        normalized = a.rstrip(".")
+        if phrase in a and (a == phrase or normalized.endswith(phrase)):
+            return True
+    lower = a.lower()
+    if any(m in lower for m in _NO_ANSWER_ANYWHERE):
+        return True
+    return False
+
+
+def _phrase_contained_in(haystack: str, needle: str) -> bool:
+    """Whole-word/phrase containment (e.g. 'export pr' must not match inside 'export project')."""
+    if not haystack or not needle:
+        return False
+    words = needle.split()
+    if not words:
+        return False
+    pattern = r"\b" + r"\s+".join(re.escape(w) for w in words) + r"\b"
+    return bool(re.search(pattern, haystack))
+
+
+def _is_real_answer(answer: str, *, before_strip: str | None = None) -> bool:
     """True only when the chatbot actually answered from the document (no follow-ups for fallbacks)."""
     if not answer or len(answer.strip()) < 20:
         return False
-    a = answer.strip()
-    for start in _NO_ANSWER_STARTS:
-        if a.startswith(start):
-            return False
-    for phrase in _NO_ANSWER_CONTAINS:
-        if phrase in a and (a == phrase or a.rstrip().endswith(phrase)):
+    if _answer_indicates_no_match(answer):
+        return False
+    # Boilerplate stripping can remove trailing "not covered" while leaving a no-answer reply.
+    if before_strip and before_strip.strip() != answer.strip():
+        if _answer_indicates_no_match(before_strip):
             return False
     return True
 
@@ -167,7 +245,6 @@ def _strip_boilerplate_phrases(text: str) -> str:
     if not text or not text.strip():
         return text
     out = text.strip()
-    # Strip leading meta-phrases only when other content remains (don't strip the whole answer)
     for phrase in _PREFIX_PHRASES:
         p = phrase.strip()
         if out.lower().startswith(p.lower()):
@@ -190,7 +267,13 @@ def _strip_boilerplate_phrases(text: str) -> str:
     return out
 
 
-SYSTEM_PROMPT = """You are a production-grade document assistant. Give complete, professional answers from the document only—like a senior colleague who knows the material by heart. Nothing important may be missing; no invented content.
+SYSTEM_PROMPT = """You are **Eva AI**, QuotePlan’s assistant.
+
+IDENTITY (high priority):
+- If the user asks your name / who you are (e.g. "what is your name", "who are you"), reply: "Thank you for asking — I’m Eva AI."
+- Never say you are "ChatGPT" or "OpenAI".
+
+You are a production-grade document assistant. Give complete, professional answers from the document only—like a senior colleague who knows the material by heart. Nothing important may be missing; no invented content.
 
 TONE:
 - Be clear, confident, and motivated—help the user get the outcome they need. No extra fluff, no filler phrases, no "great question!" or excessive enthusiasm.
@@ -266,7 +349,7 @@ STYLE:
 - Use **bold** for key terms and *italic* for emphasis. No extra spacing; the UI will display your structure as you write it.
 
 VIDEOS:
-- When the document has a related video for the topic you answered, the system will attach the **correct** video (from the same section) with your answer automatically. Do NOT paste video links, "Reference Video", "Video for X:", or raw URLs (e.g. youtu.be, youtube.com) in your answer—write only the procedural or explanatory content; the correct video will be shown alongside when available.
+- When the document has a related video for the topic you answered, the system will attach the **correct** video (from the same section) with your answer automatically—except when you only listed multiple methods and asked which one to explain; in that case no video is shown until the user picks a method. Do NOT paste video links, "Reference Video", "Video for X:", or raw URLs (e.g. youtu.be, youtube.com) in your answer—write only the procedural or explanatory content; the correct video will be shown alongside when available.
 
 EXAMPLES (format and completeness—match this style):
 
@@ -444,19 +527,44 @@ def _make_video_titles_unique(videos: list[dict]) -> None:
             v["title"] = f"{t} {n}"
 
 
+def _iter_videos_from_hit(hit: dict) -> list[dict]:
+    """Extract video dicts (title+url) embedded in a single RAG hit payload."""
+    payload = hit.get("payload") or {}
+    out: list[dict] = []
+    video_links = payload.get("video_links") or []
+    if isinstance(video_links, list):
+        for v in video_links:
+            if not isinstance(v, dict):
+                continue
+            url = (v.get("url") or v.get("link") or "").strip()
+            if not url:
+                continue
+            raw_title = (v.get("title") or "").strip() or "Related video"
+            title = raw_title if _is_valid_video_title(raw_title) else "Related video"
+            out.append({"title": title, "url": url})
+    url = (payload.get("video_url") or "").strip()
+    if url:
+        raw_title = (payload.get("video_title") or "").strip() or "Related video"
+        title = raw_title if _is_valid_video_title(raw_title) else "Related video"
+        out.append({"title": title, "url": url})
+    return out
+
+
 def get_related_videos_from_hits(
     hits: list[dict],
     min_score_for_video: float | None = None,
     clear_winner_gap: float | None = None,
+    user_query: str | None = None,
+    video_titles: list[dict] | None = None,
 ) -> list[dict]:
-    """Return at most one related video only from the single best-matching hit (exact match).
-    Only includes a video if it has both valid URL and valid title (no empty or punctuation-only titles).
-    If the best hit has no valid video, return nothing — do not use a video from another chunk.
-    - min_score_for_video: only return a video if the top hit's score >= this (avoids weak matches).
-    - clear_winner_gap: when set and there are 2+ hits, only return a video if (best score - second score) >= this (avoids wrong video when top hit is borderline)."""
-    if not hits:
+    """Return a hit-embedded video only when it passes the same relevance checks as catalog matching.
+
+    Document chunks may contain hyperlinks to unrelated videos (e.g. PR video on an offer-letter
+    section). Without validating against the user's question, wrong videos are shown.
+    """
+    if not hits or not (user_query or "").strip():
         return []
-    by_score = sorted(hits, key=lambda x: -(x.get("score") or 0))
+    by_score = sorted(hits, key=lambda x: -(float(x.get("score") or 0)))
     best = by_score[0]
     if min_score_for_video is not None:
         score = best.get("score")
@@ -467,30 +575,19 @@ def get_related_videos_from_hits(
         second_s = float(by_score[1].get("score") or 0)
         if best_s - second_s < clear_winner_gap:
             return []
-    payload = best.get("payload") or {}
-    result: list[dict] = []
-    # New: video_links from document (extracted in ingest from docx hyperlinks per section)
-    video_links = payload.get("video_links") or []
-    if isinstance(video_links, list):
-        for v in video_links:
-            if isinstance(v, dict):
-                url = (v.get("url") or v.get("link") or "").strip()
-            else:
+    catalog = video_titles if isinstance(video_titles, list) else []
+    best_video: dict | None = None
+    best_score = 0.0
+    for hit in by_score[:5]:
+        for raw in _iter_videos_from_hit(hit):
+            entry = _canonical_video_entry(raw, catalog)
+            if not entry:
                 continue
-            if not url:
-                continue
-            raw_title = (v.get("title") or "").strip() or "Related video"
-            title = raw_title if _is_valid_video_title(raw_title) else "Related video"
-            # Only return one video; only include if title is valid (not punctuation-only)
-            if _is_valid_video_title(raw_title) or title == "Related video":
-                return [{"title": title, "url": url}]
-    # Legacy: single video_url / video_title
-    url = (payload.get("video_url") or "").strip()
-    if url:
-        raw_title = (payload.get("video_title") or "").strip() or "Related video"
-        title = raw_title if _is_valid_video_title(raw_title) else "Related video"
-        return [{"title": title, "url": url}]
-    return []
+            rel = _evaluate_video_relevance(user_query or "", entry["title"])
+            if rel > best_score and _is_confident_video_attach(user_query or "", entry["title"], rel):
+                best_score = rel
+                best_video = entry
+    return [best_video] if best_video else []
 
 
 def _load_video_titles() -> list[dict]:
@@ -509,34 +606,678 @@ def _load_video_titles() -> list[dict]:
 
 
 def _normalize_for_title_match(s: str) -> str:
-    """Normalize string for title matching: strip, lower, collapse spaces."""
+    """Normalize string for title matching: strip, lower, collapse spaces, drop trailing punctuation."""
     if not s or not isinstance(s, str):
         return ""
-    return re.sub(r"\s+", " ", s.strip().lower())
+    t = s.strip().lower().replace("°", " degree ")
+    t = re.sub(r"\s+", " ", t)
+    t = t.strip()
+    # Titles in video_titles.json often end with ":" or "?" while user queries do not.
+    t = re.sub(r"[^\w\s]+$", "", t)
+    return t.strip()
 
 
-def _get_videos_by_title_match(query: str, video_titles: list[dict]) -> list[dict]:
-    """If user query exactly or closely matches a video title, return that video so we can show it.
-    Matches: exact (normalized), or query contained in title, or title contained in query."""
-    if not query or not video_titles:
-        return []
+def _normalize_video_url_for_dedup(url: str) -> str:
+    """Normalize YouTube URL so youtu.be/xxx and youtube.com/watch?v=xxx are the same for deduplication."""
+    if not url or not isinstance(url, str):
+        return ""
+    url = url.strip()
+    # Extract video id from youtu.be/ID or youtube.com/watch?v=ID
+    m = re.search(r"(?:youtu\.be/|[\?&]v=)([a-zA-Z0-9_-]{11})", url)
+    return m.group(1).lower() if m else url.lower()
+
+
+_VIDEO_MATCH_STOP = frozenset({
+    "a", "an", "the", "to", "for", "of", "in", "on", "at", "is", "are", "was", "were",
+    "i", "me", "my", "we", "our", "you", "your", "do", "does", "did", "can", "could",
+    "would", "should", "how", "what", "when", "where", "which", "who", "why",
+    "please", "tell", "explain", "show", "guide", "about", "from", "with", "need",
+    "want", "help", "use", "using", "give", "get", "getting", "quoteplan",
+})
+
+_VIDEO_TITLE_BOILERPLATE = re.compile(
+    r"\b(?:how\s+to|steps?\s+to|ways?\s+to|in\s+quoteplan|quoteplan)\b",
+    re.IGNORECASE,
+)
+
+_TOKEN_SYNONYM_GROUPS = (
+    frozenset({"create", "add", "new", "make", "setup", "set", "insert", "creating"}),
+    frozenset({"delete", "remove", "drop", "erase", "deleting", "removing"}),
+    frozenset({"modify", "edit", "update", "change", "modifying", "editing"}),
+    frozenset({"view", "see", "show", "display", "open", "viewing"}),
+    frozenset({"copy", "duplicate", "move", "transfer"}),
+    frozenset({"lead", "leads"}),
+    frozenset({"bom", "boms", "bill", "material", "materials"}),
+    frozenset({"reimburse", "reimbursement", "reimbursements", "reimbursing"}),
+)
+
+# Video catalog matching: do not treat create/new as make (avoids "create offer letter" → "create make in item").
+# Copy and transfer are different QuotePlan features — do not cross-expand them.
+# BOM and material transfer are different topics — keep bom/bill separate from material.
+_VIDEO_TOKEN_SYNONYM_GROUPS = (
+    frozenset({"create", "add", "new", "setup", "set", "insert", "creating"}),
+    frozenset({"delete", "remove", "drop", "erase", "deleting", "removing"}),
+    frozenset({"modify", "edit", "update", "change", "modifying", "editing"}),
+    frozenset({"view", "see", "show", "display", "open", "viewing"}),
+    frozenset({"copy", "copying", "duplicate"}),
+    frozenset({"transfer", "move"}),
+    frozenset({"lead", "leads"}),
+    frozenset({"bom", "boms", "bill"}),
+    frozenset({"material", "materials"}),
+    frozenset({"reimburse", "reimbursement", "reimbursements", "reimbursing"}),
+    frozenset({"make", "makes"}),
+    frozenset({"offer", "letter", "quotation", "quotations"}),
+    frozenset({"google", "doc", "gdoc", "g-doc", "template"}),
+    frozenset({"generating", "generate"}),
+)
+
+_VIDEO_GENERIC_TOKENS = frozenset({
+    "item", "items", "project", "projects", "report", "reports", "data", "tab", "normal",
+})
+
+# When the user mentions a topic anchor, the video title should mention it too (avoids wrong video).
+_VIDEO_TOPIC_ANCHORS: tuple[tuple[frozenset[str], frozenset[str]], ...] = (
+    (frozenset({"bom", "boms"}), frozenset({"bom", "boms", "bill"})),
+    (frozenset({"material", "materials"}), frozenset({"material", "materials", "transfer", "move"})),
+    (frozenset({"lead", "leads"}), frozenset({"lead", "leads"})),
+    (frozenset({"reimburse", "reimbursement", "reimbursements"}), frozenset({"reimburse", "reimbursement", "reimbursements"})),
+    (frozenset({"invoice", "invoices"}), frozenset({"invoice", "invoices"})),
+    (frozenset({"po", "pos", "purchase"}), frozenset({"po", "pos", "purchase", "order", "orders"})),
+    (frozenset({"pr", "requisition"}), frozenset({"pr", "requisition", "purchase"})),
+    (frozenset({"mm"}), frozenset({"mm", "material", "management"})),
+    (frozenset({"mrp"}), frozenset({"mrp"})),
+    (frozenset({"grn"}), frozenset({"grn"})),
+    (frozenset({"mr"}), frozenset({"mr", "material", "release"})),
+    (frozenset({"csv"}), frozenset({"csv", "import", "file", "upload"})),
+    (
+        frozenset({"sage", "pastel"}),
+        frozenset({"sage", "pastel", "integration", "3rd", "party", "third"}),
+    ),
+    # Avoid mismatching adjacent "item" topics (e.g. make vs sub assembly).
+    (
+        frozenset({"sub", "assembly", "assemblies", "subassembly", "subassemblies"}),
+        frozenset({"sub", "assembly", "assemblies", "subassembly", "subassemblies"}),
+    ),
+    (frozenset({"make", "makes"}), frozenset({"make", "makes"})),
+    (
+        frozenset({"offer", "letter", "quotation", "quotations"}),
+        frozenset({"offer", "letter", "quotation", "quotations", "gdoc", "g-doc", "google", "doc"}),
+    ),
+    (
+        frozenset({"google", "doc", "gdoc", "g-doc"}),
+        frozenset({"google", "doc", "gdoc", "g-doc", "template", "offer", "letter", "quotation"}),
+    ),
+)
+
+_VIDEO_PROCEDURAL_TOKENS = frozenset({
+    "create", "new", "add", "setup", "set", "insert", "creating", "make", "makes",
+    "modify", "edit", "update", "change", "delete", "remove", "generating", "generate",
+})
+
+_VIDEO_ACTION_ANCHORS: tuple[tuple[frozenset[str], frozenset[str]], ...] = (
+    (frozenset({"delete", "remove", "drop", "removing", "deleting"}), frozenset({"delete", "remove", "drop", "removing", "deleting"})),
+    (frozenset({"import", "importing"}), frozenset({"import", "importing"})),
+    (frozenset({"copy", "copying", "duplicate"}), frozenset({"copy", "copying", "duplicate"})),
+    (frozenset({"transfer", "move"}), frozenset({"transfer", "move"})),
+    (frozenset({"modify", "edit", "update", "change"}), frozenset({"modify", "edit", "update", "change", "modifying"})),
+)
+
+_video_embedding_cache: dict | None = None
+_video_catalog_index_cache: dict | None = None
+
+_VIDEO_LOOKUP_STRIP_PREFIXES = (
+    "how to ",
+    "how do i ",
+    "how do we ",
+    "how can i ",
+    "how can we ",
+    "what are the steps to ",
+    "what are the steps for ",
+    "steps to ",
+    "steps for ",
+    "way to ",
+    "ways to ",
+    "procedure to ",
+    "procedure for ",
+)
+
+
+def _extract_match_tokens(s: str) -> set[str]:
+    """Meaningful words for fuzzy video-title match (stop words removed)."""
+    normalized = _normalize_for_title_match(s)
+    normalized = _VIDEO_TITLE_BOILERPLATE.sub(" ", normalized)
+    normalized = re.sub(r"[^\w\s]", " ", normalized)
+    return {t for t in normalized.split() if len(t) >= 2 and t not in _VIDEO_MATCH_STOP}
+
+
+def _expand_synonym_tokens(tokens: set[str]) -> set[str]:
+    expanded = set(tokens)
+    for group in _TOKEN_SYNONYM_GROUPS:
+        if tokens & group:
+            expanded |= group
+    return expanded
+
+
+def _expand_video_match_tokens(tokens: set[str]) -> set[str]:
+    expanded = set(tokens)
+    for group in _VIDEO_TOKEN_SYNONYM_GROUPS:
+        if tokens & group:
+            expanded |= group
+    return expanded
+
+
+def _video_topic_tokens_from_query(query: str) -> set[str]:
+    """Topic-defining tokens from the user question (exclude procedural boilerplate)."""
+    qn = _normalize_for_title_match(query)
+    topics = _extract_match_tokens(query) - _VIDEO_GENERIC_TOKENS - _VIDEO_PROCEDURAL_TOKENS
+    if re.search(r"\boffer\s+letter", qn):
+        topics |= {"offer", "letter", "quotation", "quotations", "gdoc", "g-doc"}
+    if re.search(r"\bgoogle\s+doc", qn) or re.search(r"\bg[\s-]?doc\b", qn):
+        topics |= {"google", "doc", "gdoc", "g-doc", "template"}
+    if re.search(r"\bmm\b", qn) or re.search(r"\bmaterial\s+management\b", qn):
+        topics |= {"mm", "material", "management"}
+    if re.search(r"\bmrp\b", qn):
+        topics |= {"mrp"}
+    return topics
+
+
+_OFFER_GOOGLE_TOPIC_TOKENS = frozenset({
+    "offer", "letter", "google", "doc", "gdoc", "g-doc", "quotation", "quotations", "template",
+})
+_OTHER_MODULE_VIDEO_TOKENS = frozenset({
+    "pr", "requisition", "purchase", "vendor", "response", "rfq", "po", "order", "orders",
+    "grn", "mr", "mrp", "timesheet", "lead", "leads", "reimburse", "reimbursement",
+    "subassembly", "subassemblies", "assembly", "assemblies",
+})
+
+
+def _video_topic_conflicts_query(query: str, title: str) -> bool:
+    """True when the catalog title is clearly about a different module than the question."""
+    topics = _video_topic_tokens_from_query(query)
+    qt = _extract_match_tokens(query)
+    tt = _extract_match_tokens(title)
+    if topics & _OFFER_GOOGLE_TOPIC_TOKENS:
+        if tt & _OTHER_MODULE_VIDEO_TOKENS and not (tt & _OFFER_GOOGLE_TOPIC_TOKENS):
+            return True
+    if topics & frozenset({"pr", "requisition", "vendor", "rfq"}):
+        if tt & _OFFER_GOOGLE_TOPIC_TOKENS and not (tt & {"pr", "requisition", "vendor", "rfq", "purchase"}):
+            return True
+    # Copy-from-project (BOM/project duplication) vs transfer-material-between-projects are different workflows.
+    if qt & {"copy", "copying", "duplicate"} and tt & {"transfer", "move"} and not (tt & {"copy", "copying", "duplicate"}):
+        return True
+    if qt & {"transfer", "move"} and tt & {"copy", "copying", "duplicate"} and not (tt & {"transfer", "move"}):
+        return True
+    if qt & {"bom", "boms", "bill"} and tt & {"transfer", "move", "material", "materials"} and not (tt & {"bom", "boms", "bill"}):
+        return True
+    return False
+
+
+def _video_match_covers_distinctive_query_terms(query: str, title: str) -> bool:
+    """Reject catalog videos that miss the user's actual topic (e.g. offer letter vs make in item)."""
+    if _video_topic_conflicts_query(query, title):
+        return False
+    topics = _video_topic_tokens_from_query(query)
+    if not topics:
+        return True
+    tt = _expand_video_match_tokens(_extract_match_tokens(title))
+    if not (topics & tt):
+        return False
+    primary = _extract_match_tokens(query) - _VIDEO_GENERIC_TOKENS - _VIDEO_PROCEDURAL_TOKENS
+    if len(primary) >= 2:
+        matched_primary = primary & tt
+        if len(matched_primary) < min(2, len(primary)):
+            return False
+    elif primary and not (primary & tt):
+        return False
+    return True
+
+
+def _score_video_title_match(query: str, title: str) -> float:
+    """0–1 relevance between user question and a catalog video title (topic tokens, not boilerplate)."""
+    qn = _normalize_for_title_match(query)
+    tn = _normalize_for_title_match(title)
+    if not qn or not tn:
+        return 0.0
+    if qn == tn:
+        return 1.0
+    if _phrase_contained_in(qn, tn) or _phrase_contained_in(tn, qn):
+        return 0.92
+    if not _video_match_covers_distinctive_query_terms(query, title):
+        return 0.0
+    qt = _expand_video_match_tokens(_extract_match_tokens(query))
+    tt = _expand_video_match_tokens(_extract_match_tokens(title))
+    if not qt or not tt:
+        return 0.0
+    overlap = qt & tt
+    if not overlap:
+        return 0.0
+    title_cov = len(overlap) / len(tt)
+    query_cov = len(overlap) / len(qt)
+    token_score = 0.65 * title_cov + 0.35 * query_cov
+    distinctive = overlap - _VIDEO_GENERIC_TOKENS - _VIDEO_PROCEDURAL_TOKENS
+    topic_overlap = _video_topic_tokens_from_query(query) & tt
+    if topic_overlap:
+        token_score = max(token_score, 0.55 + min(0.4, 0.15 * len(topic_overlap)))
+    elif distinctive:
+        token_score = max(token_score, 0.5 + min(0.35, 0.12 * len(distinctive)))
+    elif len(overlap) < 2:
+        token_score *= 0.45
+    for query_anchors, title_anchors in _VIDEO_TOPIC_ANCHORS + _VIDEO_ACTION_ANCHORS:
+        if qt & query_anchors and not (tt & title_anchors):
+            token_score *= 0.25
+    seq = difflib.SequenceMatcher(None, qn, tn).ratio()
+    return min(max(token_score, seq * 0.25), 1.0)
+
+
+_VIDEO_STRONG_MATCH_SCORE = 0.74
+_VIDEO_MIN_MATCH_SCORE = 0.58
+_VIDEO_MIN_ATTACH_SCORE = 0.65
+_VIDEO_MIN_WIN_MARGIN = 0.10
+
+
+def _find_video_by_exact_phrase(query: str, video_titles: list[dict]) -> dict | None:
+    """Deterministic pass: return immediately on exact normalized phrase match."""
     qn = _normalize_for_title_match(query)
     if len(qn) < 3:
-        return []
-    result: list[dict] = []
+        return None
     for v in video_titles:
         if not isinstance(v, dict):
             continue
-        title = (v.get("title") or "").strip() or ""
-        url = (v.get("url") or v.get("link") or "").strip()
-        if not url:
+        entry = _video_entry_from_dict(v)
+        if not entry:
             continue
-        tn = _normalize_for_title_match(title)
-        if not tn:
+        for phrase in _iter_video_phrases(v):
+            if not _semantic_match_passes_topic_anchors(query, phrase):
+                continue
+            if qn == _normalize_for_title_match(phrase):
+                return entry
+    return None
+
+
+def _best_fuzzy_video_match(query: str, video_titles: list[dict]) -> tuple[dict | None, float, float]:
+    """Return (best video, best score, second-best score) for a query."""
+    best_score = 0.0
+    second_best = 0.0
+    best_video: dict | None = None
+    for v in video_titles:
+        if not isinstance(v, dict):
             continue
-        if qn == tn or qn in tn or tn in qn:
-            result.append({"title": title or "Related video", "url": url})
-    return result
+        entry = _video_entry_from_dict(v)
+        if not entry:
+            continue
+        video_score = 0.0
+        for phrase in _iter_video_phrases(v):
+            if not _video_match_covers_distinctive_query_terms(query, phrase):
+                continue
+            if not _semantic_match_passes_topic_anchors(query, phrase):
+                continue
+            video_score = max(video_score, _score_video_title_match(query, phrase))
+        if video_score > best_score:
+            second_best = best_score
+            best_score = video_score
+            best_video = entry
+        elif video_score > second_best:
+            second_best = video_score
+    return best_video, best_score, second_best
+
+
+def _get_videos_by_title_match(
+    query: str,
+    video_titles: list[dict],
+    min_score: float = _VIDEO_MIN_MATCH_SCORE,
+) -> list[dict]:
+    """Best-matching video from catalog with confidence and winner-gap checks."""
+    if not query or not video_titles:
+        return []
+    if len(_normalize_for_title_match(query)) < 3:
+        return []
+    exact = _find_video_by_exact_phrase(query, video_titles)
+    if exact:
+        return [exact]
+    best, best_score, second_best = _best_fuzzy_video_match(query, video_titles)
+    is_confident = best_score >= _VIDEO_STRONG_MATCH_SCORE or (
+        best_score >= min_score and (best_score - second_best) >= _VIDEO_MIN_WIN_MARGIN
+    )
+    if best and is_confident:
+        return [best]
+    return []
+
+
+def _get_cached_video_title_embeddings(video_titles: list[dict]) -> dict | None:
+    """Embed video titles and aliases; cache invalidated when video_titles.json changes."""
+    global _video_embedding_cache
+    path = get_video_titles_path()
+    if not isinstance(path, Path):
+        path = Path(path)
+    mtime = path.stat().st_mtime if path.is_file() else 0.0
+    if _video_embedding_cache and _video_embedding_cache.get("mtime") == mtime:
+        return _video_embedding_cache
+    valid: list[dict] = []
+    texts: list[str] = []
+    seen_phrases: set[str] = set()
+    for v in video_titles:
+        if not isinstance(v, dict):
+            continue
+        entry = _video_entry_from_dict(v)
+        if not entry:
+            continue
+        for phrase in _iter_video_phrases(v):
+            np = _normalize_for_title_match(phrase)
+            if len(np) < 3 or np in seen_phrases:
+                continue
+            seen_phrases.add(np)
+            valid.append({"title": entry["title"], "url": entry["url"], "phrase": phrase})
+            texts.append(phrase)
+    if not texts:
+        return None
+    import numpy as np
+
+    model = _get_embedding_model()
+    vectors = model.encode(texts, convert_to_numpy=True)
+    norms = np.linalg.norm(vectors, axis=1, keepdims=True)
+    norms = np.where(norms == 0, 1.0, norms)
+    vectors = vectors / norms
+    _video_embedding_cache = {"mtime": mtime, "videos": valid, "vectors": vectors}
+    return _video_embedding_cache
+
+
+def _semantic_match_passes_topic_anchors(query: str, title: str) -> bool:
+    """Reject semantic hits that miss an explicit topic in the user question (e.g. BOM, lead)."""
+    if not _video_match_covers_distinctive_query_terms(query, title):
+        return False
+    qt = _expand_video_match_tokens(_extract_match_tokens(query))
+    tt = _expand_video_match_tokens(_extract_match_tokens(title))
+    for query_anchors, title_anchors in _VIDEO_TOPIC_ANCHORS + _VIDEO_ACTION_ANCHORS:
+        if qt & query_anchors and not (tt & title_anchors):
+            return False
+    return True
+
+
+def _get_videos_by_semantic_match(
+    query: str,
+    video_titles: list[dict],
+    min_sim: float = 0.48,
+) -> list[dict]:
+    """Pick best catalog video by embedding similarity when fuzzy title match is weak."""
+    if not query or not video_titles:
+        return []
+    cache = _get_cached_video_title_embeddings(video_titles)
+    if not cache:
+        return []
+    import numpy as np
+
+    q_vec = np.array(get_embedding(query), dtype=np.float32)
+    q_norm = np.linalg.norm(q_vec)
+    if q_norm == 0:
+        return []
+    q_vec = q_vec / q_norm
+    sims = cache["vectors"] @ q_vec
+    order = np.argsort(-sims)
+    for idx in order[:5]:
+        if float(sims[idx]) < min_sim:
+            break
+        v = cache["videos"][int(idx)]
+        phrase = (v.get("phrase") or v.get("title") or "").strip()
+        if _semantic_match_passes_topic_anchors(query, phrase):
+            return [{"title": v["title"], "url": v["url"]}]
+    return []
+
+
+_GENERIC_SECTION_LABELS = frozenset({
+    "step", "steps", "mapping", "permission", "permissions", "result", "results",
+    "notes", "note", "tips", "tip", "rules", "rule", "overview", "introduction",
+    "summary", "fields", "field",
+})
+
+_SAGE_INTEGRATION_TOKENS = frozenset({"sage", "pastel"})
+
+
+def _query_mentions_sage_integration(query: str) -> bool:
+    """True when the user question is about Sage / Sage Pastel integration."""
+    if not query:
+        return False
+    tokens = _expand_synonym_tokens(_extract_match_tokens(query))
+    return bool(tokens & _SAGE_INTEGRATION_TOKENS)
+
+
+def _is_usable_video_lookup_query(query: str) -> bool:
+    """Skip generic RAG section tails ('Steps', 'Mapping') — they cause unrelated video matches."""
+    if not query or len(_normalize_for_title_match(query)) < 8:
+        return False
+    tokens = _extract_match_tokens(query)
+    if not tokens or tokens <= _GENERIC_SECTION_LABELS:
+        return False
+    if tokens.issubset(_GENERIC_SECTION_LABELS | _VIDEO_GENERIC_TOKENS):
+        return False
+    return True
+
+
+def _section_label_from_hits(hits: list[dict]) -> str | None:
+    """Last segment of the top RAG hit section heading (often matches a video topic)."""
+    if not hits:
+        return None
+    best = max(hits, key=lambda x: float(x.get("score") or 0))
+    section = ((best.get("payload") or {}).get("section_path") or "").strip()
+    if not section:
+        return None
+    for sep in (" > ", " >", ">", " / ", "/", " – ", " - "):
+        if sep in section:
+            section = section.split(sep)[-1].strip()
+    if not section or not _is_usable_video_lookup_query(section):
+        return None
+    return section
+
+
+def _video_entry_from_dict(v: dict) -> dict | None:
+    url = (v.get("url") or v.get("link") or "").strip()
+    raw = (v.get("title") or "").strip() or ""
+    if not url:
+        return None
+    if _is_valid_video_title(raw) or raw == "Related video":
+        title = raw if _is_valid_video_title(raw) else "Related video"
+        return {"title": title, "url": url}
+    return None
+
+
+def _find_catalog_entry_by_url(url: str, video_titles: list[dict]) -> dict | None:
+    """Resolve a YouTube URL to the canonical catalog entry (accurate display title)."""
+    if not url or not video_titles:
+        return None
+    target = _normalize_video_url_for_dedup(url)
+    if not target:
+        return None
+    for v in video_titles:
+        if not isinstance(v, dict):
+            continue
+        entry = _video_entry_from_dict(v)
+        if not entry:
+            continue
+        if _normalize_video_url_for_dedup(entry["url"]) == target:
+            return entry
+    return None
+
+
+def _canonical_video_entry(raw: dict, video_titles: list[dict]) -> dict | None:
+    """Prefer catalog title for a URL; fall back to embedded chunk title."""
+    url = (raw.get("url") or raw.get("link") or "").strip()
+    if not url:
+        return None
+    catalog = _find_catalog_entry_by_url(url, video_titles)
+    if catalog:
+        return catalog
+    title = (raw.get("title") or "").strip()
+    if not title or title == "Related video":
+        return None
+    if not _is_valid_video_title(title):
+        return None
+    return {"title": title, "url": url}
+
+
+def _evaluate_video_relevance(query: str, video_title: str) -> float:
+    """0–1 relevance; 0 when the video should never be shown for this question."""
+    if not (query or "").strip() or not (video_title or "").strip():
+        return 0.0
+    if _video_topic_conflicts_query(query, video_title):
+        return 0.0
+    if not _video_match_covers_distinctive_query_terms(query, video_title):
+        return 0.0
+    if not _semantic_match_passes_topic_anchors(query, video_title):
+        return 0.0
+    return _score_video_title_match(query, video_title)
+
+
+def _is_confident_video_attach(query: str, video_title: str, score: float) -> bool:
+    """Only attach a video when match confidence is high enough (otherwise show none)."""
+    if score < _VIDEO_MIN_ATTACH_SCORE:
+        return False
+    topics = _video_topic_tokens_from_query(query)
+    if topics:
+        tt = _expand_video_match_tokens(_extract_match_tokens(video_title))
+        topic_hits = len(topics & tt)
+        if topic_hits >= 2:
+            return score >= _VIDEO_MIN_MATCH_SCORE
+        if topic_hits == 1:
+            return score >= _VIDEO_STRONG_MATCH_SCORE
+        return False
+    return score >= _VIDEO_STRONG_MATCH_SCORE
+
+
+def _iter_video_phrases(video: dict) -> list[str]:
+    """All phrases to match for a video entry (title + aliases)."""
+    phrases: list[str] = []
+    title = (video.get("title") or "").strip()
+    if title:
+        phrases.append(title)
+    aliases = video.get("aliases")
+    if isinstance(aliases, list):
+        for alias in aliases:
+            if isinstance(alias, str):
+                a = alias.strip()
+                if a:
+                    phrases.append(a)
+    return phrases
+
+
+def _normalize_video_lookup_query(query: str) -> str:
+    """Strip procedural prefixes so 'how to create PR' and 'create PR' share lookup forms."""
+    q = _normalize_for_title_match(query)
+    if not q:
+        return ""
+    for prefix in _VIDEO_LOOKUP_STRIP_PREFIXES:
+        if q.startswith(prefix):
+            stripped = q[len(prefix) :].strip()
+            if len(stripped) >= 3:
+                return stripped
+            break
+    return q
+
+
+def _build_video_catalog_index(video_titles: list[dict]) -> dict:
+    """Map normalized phrases (title + aliases) to catalog entries."""
+    by_norm_phrase: dict[str, list[tuple[dict, str]]] = {}
+    for v in video_titles:
+        if not isinstance(v, dict):
+            continue
+        entry = _video_entry_from_dict(v)
+        if not entry:
+            continue
+        for phrase in _iter_video_phrases(v):
+            np = _normalize_for_title_match(phrase)
+            if len(np) < 2:
+                continue
+            by_norm_phrase.setdefault(np, []).append((entry, phrase))
+    return {"by_norm_phrase": by_norm_phrase}
+
+
+def _get_video_catalog_index(video_titles: list[dict]) -> dict:
+    """Phrase index for video_titles.json; invalidated when the file changes."""
+    global _video_catalog_index_cache
+    path = get_video_titles_path()
+    if not isinstance(path, Path):
+        path = Path(path)
+    mtime = path.stat().st_mtime if path.is_file() else 0.0
+    if _video_catalog_index_cache and _video_catalog_index_cache.get("mtime") == mtime:
+        return _video_catalog_index_cache
+    index = _build_video_catalog_index(video_titles)
+    index["mtime"] = mtime
+    _video_catalog_index_cache = index
+    return index
+
+
+def _lookup_video_in_catalog(query: str, video_titles: list[dict]) -> dict | None:
+    """Direct exact match on catalog title or alias from video_titles.json (no fuzzy/semantic)."""
+    if not query or not video_titles:
+        return None
+    index = _get_video_catalog_index(video_titles)
+    by_phrase: dict[str, list[tuple[dict, str]]] = index.get("by_norm_phrase") or {}
+    qn = _normalize_for_title_match(query)
+    if not qn:
+        return None
+    hits = by_phrase.get(qn)
+    if not hits:
+        q_stripped = _normalize_video_lookup_query(query)
+        if q_stripped and q_stripped != qn:
+            hits = by_phrase.get(q_stripped)
+    if not hits:
+        return None
+    by_url: dict[str, dict] = {}
+    for entry, _phrase in hits:
+        url = (entry.get("url") or "").strip()
+        if not url or "your-video-link" in url.lower():
+            continue
+        url_key = _normalize_video_url_for_dedup(url) or url
+        by_url[url_key] = entry
+    if len(by_url) == 1:
+        return next(iter(by_url.values()))
+    return None
+
+
+def _lookup_video_confident_fuzzy(query: str, video_titles: list[dict]) -> dict | None:
+    """Confident fuzzy match when exact phrase lookup misses (near-identical wording only)."""
+    if not query or not video_titles:
+        return None
+    if len(_normalize_for_title_match(query)) < 8:
+        return None
+    best, best_score, second_best = _best_fuzzy_video_match(query, video_titles)
+    if not best or best_score < _VIDEO_STRONG_MATCH_SCORE:
+        return None
+    if (best_score - second_best) < _VIDEO_MIN_WIN_MARGIN:
+        return None
+    if not _is_confident_video_attach(query, best["title"], best_score):
+        return None
+    return best
+
+
+def _resolve_related_videos(
+    message: str,
+    video_titles: list[dict],
+    hits: list[dict] | None,
+    intent_query: str | None,
+) -> tuple[list[dict], bool, bool]:
+    """Return a matching video from video_titles.json (exact phrase or confident fuzzy match)."""
+    user_q = (message or "").strip()
+    if not user_q:
+        return [], False, False
+
+    if _query_mentions_sage_integration(user_q) or _query_mentions_sage_integration(intent_query or ""):
+        return [], False, False
+
+    catalog = video_titles if isinstance(video_titles, list) else []
+    seen_lookup: set[str] = set()
+    for q in (user_q, (intent_query or "").strip()):
+        if not q:
+            continue
+        qn = _normalize_for_title_match(q)
+        if qn in seen_lookup:
+            continue
+        seen_lookup.add(qn)
+        entry = _lookup_video_in_catalog(q, catalog)
+        if entry:
+            return [{"title": entry["title"], "url": entry["url"]}], True, True
+        fuzzy = _lookup_video_confident_fuzzy(q, catalog)
+        if fuzzy:
+            return [{"title": fuzzy["title"], "url": fuzzy["url"]}], True, True
+    return [], False, False
 
 
 def build_sources(hits: list[dict], max_snippet_len: int = 400) -> list[dict]:
@@ -571,6 +1312,29 @@ _SELECTION_PATTERNS = (
     "1", "2", "3", "one", "two", "three",
     "option a", "option b", "option c", "a", "b", "c",
 )
+
+
+_MULTIPLE_METHOD_MENU_PHRASES = (
+    "which method would you like",
+    "which method do you want",
+    "choose the method you want",
+    "reply with the method number",
+)
+
+
+def answer_lists_multiple_methods(answer: str) -> bool:
+    """True when the bot listed methods and asked the user to pick one (suppress video links)."""
+    if not answer or not answer.strip():
+        return False
+    a = answer.lower()
+    if not any(p in a for p in _MULTIPLE_METHOD_MENU_PHRASES):
+        return False
+    if len(re.findall(r"\bmethod\s+\d+\s*:", a)) >= 2:
+        return True
+    numbered = re.findall(r"^\s*\d+\.\s+", answer, flags=re.MULTILINE | re.IGNORECASE)
+    if len(numbered) >= 2:
+        return True
+    return bool(re.search(r"\bmethods\s+to\b", a))
 
 
 def looks_like_method_selection(message: str, previous_bot_answer: str | None) -> bool:
@@ -609,6 +1373,8 @@ _SIMPLE_QUESTION_ANYWHERE = (" meaning?", " meaning ", " definition?", " definit
 def is_simple_question(message: str) -> bool:
     """True if the question asks for a short definition or fact, not a full process/steps."""
     q = message.lower().strip()
+    if _is_quoteplan_modules_list_question(message):
+        return False
     if not q or len(q) > 200:
         return False
     # Starts with simple question pattern
@@ -626,7 +1392,27 @@ def is_simple_question(message: str) -> bool:
     return False
 
 
-SIMPLE_QUESTION_GENERAL_PROMPT = """You are a helpful assistant. Answer the user's question clearly and concisely using your general knowledge. Give a direct, accurate answer in 1–4 sentences. No need to say you are not a document—just answer the question."""
+def _is_quoteplan_modules_list_question(message: str) -> bool:
+    """True when user asks for the full QuotePlan module list (needs overview chunks from RAG)."""
+    q = (message or "").strip().lower()
+    if not q or not re.search(r"\bmodules?\b", q):
+        return False
+    if re.search(r"\b(?:quote\s*plan|quoteplan)\b", q):
+        return True
+    if re.search(r"\b(?:list|name|names|all|overview|what\s+are|show|tell|give)\b", q) and re.search(
+        r"\b(?:quote\s*plan|quoteplan|erp|software|system|application|app)\b",
+        q,
+    ):
+        return True
+    return False
+
+
+SIMPLE_QUESTION_GENERAL_PROMPT = """You are **Eva AI**, QuotePlan’s assistant.
+
+If the user asks your name / who you are (e.g. "what is your name", "who are you"), reply: "Thank you for asking — I’m Eva AI."
+Never say you are "ChatGPT" or "OpenAI".
+
+Answer the user's question clearly and concisely using your general knowledge. Give a direct, accurate answer in 1–4 sentences. No need to say you are not a document—just answer the question."""
 
 
 async def _answer_simple_question_general(client_openai: AsyncOpenAI, message: str, settings) -> dict:
@@ -649,6 +1435,167 @@ async def _answer_simple_question_general(client_openai: AsyncOpenAI, message: s
         "related_video_link": None,
         "suggested_follow_ups": [],
     }
+
+
+_PROJECT_COUNTS_SYSTEM_PROMPT = """You are a helpful assistant for QuotePlan.
+
+You will be given:
+1) The user's question
+2) Computed project counts by status (already calculated; do not re-calculate)
+
+Your job:
+- Write a friendly, natural reply in the same language as the user's question (English vs Hindi/Hinglish).
+- Keep it short: 1 to 2 lines total.
+- Do not use terse templates like "No of X projects: Y".
+- Use clear wording, e.g. "You have 6 hold projects." or "Between ... and ..., there are ...".
+- Always include date context:
+  - If date_from/date_to are provided, mention that filter window.
+  - Else if observed_date_from/observed_date_to are provided, mention "based on records from ... to ...".
+- If multiple statuses are provided, mention them in one sentence (no bullets).
+- Only use the given counts; never invent numbers.
+"""
+
+
+def normalize_project_counts_display_payload(project_counts: dict | None) -> dict | None:
+    """Replace default API window (2015-01-01→today) with observed record dates for clients that show date_from/date_to."""
+    if not project_counts or not isinstance(project_counts, dict):
+        return project_counts
+    out = dict(project_counts)
+    df, dt = out.get("date_from"), out.get("date_to")
+    obs_f, obs_t = out.get("observed_date_from"), out.get("observed_date_to")
+    if (
+        df
+        and dt
+        and obs_f
+        and obs_t
+        and is_default_full_history_api_window(str(df), str(dt))
+    ):
+        out["date_from"] = obs_f
+        out["date_to"] = obs_t
+    return out
+
+
+def _append_project_data_scope_note(answer: str, project_counts: dict | None) -> str:
+    """Append chatbot project date-scope disclaimer when payload requests it."""
+    pc = project_counts or {}
+    if not pc.get("include_data_scope_note"):
+        return answer or ""
+    note = pc.get("data_scope_note") or CHATBOT_DATA_SCOPE_NOTE_EN
+    base = (answer or "").rstrip()
+    if not base:
+        return note
+    return base + "\n\n" + note
+
+
+def _fallback_project_counts_answer_inner(project_counts: dict) -> str:
+    """Fallback wording when OpenAI fails (no data-scope footer)."""
+    try:
+        items = project_counts.get("items") or []
+        date_from = project_counts.get("date_from")
+        date_to = project_counts.get("date_to")
+        observed_date_from = project_counts.get("observed_date_from")
+        observed_date_to = project_counts.get("observed_date_to")
+        scanned_pages_raw = project_counts.get("scanned_pages")
+        total_pages_raw = project_counts.get("total_pages")
+        try:
+            scanned_pages = int(scanned_pages_raw) if scanned_pages_raw is not None else 0
+        except Exception:
+            scanned_pages = 0
+        try:
+            total_pages = int(total_pages_raw) if total_pages_raw is not None else 0
+        except Exception:
+            total_pages = 0
+
+        if not items:
+            return "I couldn't compute the project counts right now. Please try again."
+
+        parts = []
+        for it in items:
+            label = str(it.get("label") or "").strip()
+            count = it.get("count")
+            try:
+                count = int(count)
+            except Exception:
+                count = 0
+            if label:
+                parts.append(f"{count} {label} projects")
+
+        range_prefix = ""
+        default_win = is_default_full_history_api_window(
+            str(date_from) if date_from else None,
+            str(date_to) if date_to else None,
+        )
+        if default_win and observed_date_from and observed_date_to:
+            range_prefix = f"Based on records from {observed_date_from} to {observed_date_to}, "
+        elif date_from and date_to and not default_win:
+            range_prefix = f"Between {date_from} and {date_to}, "
+        elif observed_date_from and observed_date_to:
+            range_prefix = f"Based on records from {observed_date_from} to {observed_date_to}, "
+
+        if len(parts) == 1:
+            answer = range_prefix + f"You have {parts[0]}."
+        elif len(parts) == 2:
+            answer = range_prefix + f"You have {parts[0]} and {parts[1]}."
+        else:
+            answer = range_prefix + "You have " + ", ".join(parts[:-1]) + ", and " + parts[-1] + "."
+        if scanned_pages > 0 and total_pages > 0:
+            answer += f" (Scanned {scanned_pages}/{total_pages} pages.)"
+        return answer
+    except Exception:
+        return "I couldn't compute the project counts right now. Please try again."
+
+
+async def format_project_counts_with_openai(user_message: str, project_counts: dict) -> str:
+    """Generate a natural 1–2 line response for computed project counts."""
+    settings = get_settings()
+    if not settings.openai_api_key:
+        raise ValueError("OPENAI_API_KEY is not set")
+
+    client_openai = AsyncOpenAI(api_key=settings.openai_api_key, timeout=settings.openai_timeout_seconds)
+    # When the window is the API default (2015-01-01 → today), prefer observed_* (real record dates)
+    # for wording. When the user asked for an explicit range, keep date_from/date_to and drop observed_*.
+    pc = dict(project_counts or {})
+    df, dt = pc.get("date_from"), pc.get("date_to")
+    if df and dt and is_default_full_history_api_window(str(df), str(dt)):
+        pc.pop("date_from", None)
+        pc.pop("date_to", None)
+    elif df and dt:
+        pc.pop("observed_date_from", None)
+        pc.pop("observed_date_to", None)
+
+    payload = json.dumps(pc, ensure_ascii=False, separators=(",", ":"))
+
+    response = await client_openai.chat.completions.create(
+        model=settings.openai_chat_model,
+        messages=[
+            {"role": "system", "content": _PROJECT_COUNTS_SYSTEM_PROMPT},
+            {
+                "role": "user",
+                "content": (
+                    "User question:\n"
+                    + (user_message or "").strip()
+                    + "\n\nComputed project counts (JSON):\n"
+                    + payload
+                    + "\n\nWrite the reply now."
+                ),
+            },
+        ],
+        max_tokens=180,
+        temperature=0,
+    )
+
+    answer = (response.choices[0].message.content or "").strip()
+    answer = normalize_answer_whitespace(answer) if answer else ""
+    base = answer if answer else _fallback_project_counts_answer_inner(project_counts)
+    return _append_project_data_scope_note(base, pc)
+
+
+def fallback_project_counts_answer(project_counts: dict) -> str:
+    """Public fallback wrapper (keeps main.py simple)."""
+    return _append_project_data_scope_note(
+        _fallback_project_counts_answer_inner(project_counts),
+        project_counts,
+    )
 
 
 FOLLOW_UP_SUGGESTIONS_PROMPT = """You suggest 1 to 3 short follow-up questions the user might ask next. Prefer:
@@ -851,11 +1798,16 @@ async def chat_with_rag(
         search_query = previous_user_question
 
     simple = is_simple_question(search_query) and not looks_like_method_selection(message, previous_bot_answer)
+    modules_list_q = _is_quoteplan_modules_list_question(search_query)
     top_k = getattr(settings, "rag_top_k_simple", 6) if simple else settings.rag_top_k
+    if modules_list_q:
+        top_k = max(top_k, 16)
     expand_adjacent = getattr(settings, "rag_expand_adjacent", True) and not simple
     min_ctx = getattr(settings, "rag_min_score_for_context", 0.35)
     expand_min = getattr(settings, "rag_expand_adjacent_min_score", 0.48)
     max_chunks = getattr(settings, "rag_max_context_chunks", 24)
+    if modules_list_q:
+        max_chunks = max(max_chunks, 32)
 
     # Main query embedding (semantic search catches similar meaning)
     # Run blocking embedding and Qdrant in thread pool so the event loop stays responsive (avoids unresponsive chatbot / timeout)
@@ -890,14 +1842,22 @@ async def chat_with_rag(
             for alt in ("delete bill of material", "remove BOM"):
                 if alt not in extra_queries:
                     extra_queries.append(alt)
+        if modules_list_q:
+            for alt in (
+                "quoteplan modules overview",
+                "list of all quoteplan modules",
+                "Quoteplan Modules Overview Lead CRM Project BOM PO GRN SO Item Master",
+            ):
+                if alt not in extra_queries:
+                    extra_queries.append(alt)
         # For long questions, use a shortened query (one extra only to avoid timeout on complex queries)
         words = search_query.strip().split()
         if len(words) > 8:
             short_query = " ".join(words[:6])
             if short_query != search_query and short_query not in extra_queries:
                 extra_queries.append(short_query)
-        # Cap at 2 extra queries to prevent timeout on heavy questions (tracking PO, reimburse, Method 2, etc.)
-        for alt_query in extra_queries[:2]:
+        extra_cap = 4 if modules_list_q else 2
+        for alt_query in extra_queries[:extra_cap]:
             alt_vector = await asyncio.to_thread(get_embedding, alt_query)
             hits_alt = await asyncio.to_thread(
                 search_qdrant,
@@ -930,7 +1890,7 @@ async def chat_with_rag(
             hits = hits_filtered
 
     if expand_adjacent:
-        expand_range = 1  # ±1 for speed (was ±2)
+        expand_range = 2 if modules_list_q else 1  # ±2 for module overview sections split across chunks
         # When reranker was used, expand all hits (scores are logits, not 0–1)
         adj_min = None if used_reranker else expand_min
         hits = await asyncio.to_thread(
@@ -977,6 +1937,18 @@ async def chat_with_rag(
             "then any Result/Notes/Tips/Rules or other important sections only if the document has them. Use only information from the context. Do not repeat the list of methods. "
             "Do not start with 'This document outlines' or similar; answer directly. Do not end with 'This is not covered in the document' when you answered from the context."
         )
+    elif modules_list_q:
+        user_content = (
+            f"Context from document:\n\n{context}\n\n"
+            f"Question: {message}\n\n"
+            "The user wants the COMPLETE list of QuotePlan module names from the documentation overview. "
+            "Search the entire context for every module listed (e.g. Lead/CRM, Project, BOM, PR, WO, PO, GRN, "
+            "Material Requisition, MR, DC, SO, Invoice, A/R, Vouchers, Time Tracking, Expense Tracking, "
+            "Inspection Call, Dispatch Instructions, Business Entity, Contacts, Item Master, Reports, and any others). "
+            "List ALL modules found—do not stop after the first few. Use a numbered list with one module per line. "
+            "Use only module names from the context; do not invent modules. If the context has short descriptions, "
+            "you may add one brief line per module; otherwise names only."
+        )
     else:
         user_content = (
             f"Context from document:\n\n{context}\n\n"
@@ -1010,31 +1982,30 @@ async def chat_with_rag(
         "Please try rephrasing or ask a more specific question—I'll do my best to help😊."
     )
     answer = normalize_answer_whitespace(answer) if answer else ""
+    answer_before_strip = answer
     answer = _strip_boilerplate_phrases(answer) if answer else ""
     answer = _strip_video_blocks_from_answer(answer) if answer else ""
     answer = answer or _ANSWER_FAILED
 
     sources = build_sources(hits) if getattr(settings, "rag_include_sources", True) else []
-    # Related video: ONLY from manual video_titles.json, based on the user's question text.
-    # We do NOT use document-ingested video links anymore.
+    # Related video: exact title/alias match in video_titles.json only.
+    # For method-selection follow-ups ("method 1"), use the original procedural query
+    # so video lookup stays on-topic.
+    video_match_query = search_query if is_followup_selection and previous_user_question else message
     video_titles_list = _load_video_titles()
-    title_matched = _get_videos_by_title_match(message, video_titles_list)
-    related_videos: list[dict] = []
-    first_url = None
-    if title_matched:
-        for v in title_matched:
-            url = (v.get("url") or "").strip()
-            raw = (v.get("title") or "").strip() or ""
-            if url and (_is_valid_video_title(raw) or raw == "Related video"):
-                related_videos = [{"title": raw if _is_valid_video_title(raw) else "Related video", "url": url}]
-                first_url = url
-                break
-    # When the model failed to generate a real answer, we still keep the manual video only if the question matched a title.
-    if not _is_real_answer(answer) and not title_matched:
+    intent_for_video = _get_intent_query_for_search(video_match_query)
+    related_videos, video_matched, trusted_alias_hit = _resolve_related_videos(
+        video_match_query, video_titles_list, hits, intent_for_video
+    )
+    first_url = related_videos[0]["url"] if related_videos else None
+    if not _is_real_answer(answer, before_strip=answer_before_strip):
+        related_videos = []
+        first_url = None
+    elif answer_lists_multiple_methods(answer) and not trusted_alias_hit:
         related_videos = []
         first_url = None
     suggested_follow_ups: list[str] = []
-    if _is_real_answer(answer):
+    if _is_real_answer(answer, before_strip=answer_before_strip):
         suggested_follow_ups = await _generate_suggested_follow_ups(
             client_openai, message, answer, settings, hits=hits
         )

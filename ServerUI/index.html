@@ -1,36 +1,32 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>QuotePlan – Eva AI Chatbot</title>
-  <link rel="stylesheet" href="chatbot-style.css?v=14">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Eva AI – QuotePlan Chatbot</title>
+    <!-- Same-origin: when served at https://quoteplan.ai/ -->
+    <link rel="stylesheet" href="/chatbot-style.css?v=16">
 </head>
 <body>
 <!-- ================================================================
-     QUOTEPLAN AI CHATBOT - EMBEDDED WIDGET (Python backend, no PHP)
+     QUOTEPLAN AI CHATBOT – Standalone page at https://quoteplan.ai/
      ================================================================ -->
+<input type="hidden" id="username_chatbot" name="username" value="">
+<input type="hidden" id="domain_chatbot" name="domain" value="">
+<input type="hidden" id="api_key_chatbot" name="api_key" value="">
 
-<!-- Wrapper for toggle button + promo message when chat is closed -->
-<div class="chat-toggle-wrapper">
-    <div id="chatPromoMessage" class="chat-promo-message" role="status" aria-live="polite" hidden>
-        <span id="chatPromoText" class="chat-promo-text"></span>
-        <button type="button" id="chatPromoClose" class="chat-promo-close" aria-label="Dismiss message">&times;</button>
-    </div>
-    <button id="chatToggleBtn" class="chat-toggle-btn" aria-label="Open chatbot" title="Open AI Assistant">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <path d="M20 2H4C2.9 2 2.01 2.9 2.01 4L2 22l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-2 12H6v-2h12v2zm0-3H6V9h12v2zm0-3H6V6h12v2z" fill="currentColor"/>
-        </svg>
-        <span class="unread-badge" id="unreadBadge" style="display:none;">1</span>
-    </button>
-</div>
+<button id="chatToggleBtn" class="chat-toggle-btn" aria-label="Open chatbot" title="Open AI Assistant">
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M20 2H4C2.9 2 2.01 2.9 2.01 4L2 22l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-2 12H6v-2h12v2zm0-3H6V9h12v2zm0-3H6V6h12v2z" fill="currentColor"/>
+    </svg>
+    <span class="unread-badge" id="unreadBadge" style="display:none;">1</span>
+</button>
 
-<!-- Chat widget (hidden by default) -->
 <div id="chatWidget" class="chat-widget">
     <div class="chat-header">
         <div class="chat-header-content">
             <div class="chat-title-group">
-                <a href="https://quoteplan.ai/" target="_blank" rel="noopener noreferrer" class="chat-icon-link">
+                <a href="https://rutamsoft.com/" target="_blank" rel="noopener noreferrer" class="chat-icon-link">
                     <div class="chat-icon">
                         <img src="https://quoteplan.net/assets/newimages/logo-quoteplan.png" alt="QuotePlan Logo" style="height: 32px; width: 37px; vertical-align: middle;" />
                     </div>
@@ -48,16 +44,21 @@
             </div>
         </div>
         <div class="chat-header-actions">
-            <button id="chatMinimizeBtn" class="chat-minimize-btn" aria-label="Minimize chatbot" title="Minimize">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                    <path d="M19 13H5v-2h14v2z" fill="currentColor"/>
-                </svg>
-            </button>
-            <button id="chatCloseBtn" class="chat-close-btn" aria-label="Close chatbot" title="Close">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                    <path d="M19 6.41L17.59 5L12 10.59L6.41 5L5 6.41L10.59 12L5 17.59L6.41 19L12 13.41L17.59 19L19 17.59L13.41 12L19 6.41Z" fill="currentColor"/>
-                </svg>
-            </button>
+            <div class="chat-header-side-buttons">
+                <button type="button" id="chatFullscreenBtn" class="chat-fullscreen-btn chat-minimize-btn" aria-label="Full screen" title="Full screen">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z" fill="currentColor"/></svg>
+                </button>
+                <button id="chatMinimizeBtn" class="chat-minimize-btn" aria-label="Minimize chatbot" title="Minimize">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M19 13H5v-2h14v2z" fill="currentColor"/>
+                    </svg>
+                </button>
+                <button id="chatCloseBtn" class="chat-close-btn" aria-label="Close chatbot" title="Close">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M19 6.41L17.59 5L12 10.59L6.41 5L5 6.41L10.59 12L5 17.59L6.41 19L12 13.41L17.59 19L19 17.59L13.41 12L19 6.41Z" fill="currentColor"/>
+                    </svg>
+                </button>
+            </div>
         </div>
     </div>
 
@@ -68,7 +69,7 @@
                     <img src="https://www.bacancytechnology.com/blog/wp-content/uploads/2019/08/ezgif.com-optimize-5.gif" alt="Welcome" class="greeting-gif" />
                 </div>
                 <h2>Hi! I'm Eva AI</h2>
-                <p>Ask me anything about QuotePlan and I'll help you.</p>
+                <p>What can I help you with today?</p>
             </div>
         </div>
     </div>
@@ -77,6 +78,11 @@
         <form id="chatForm" action="javascript:void(0)" method="get">
             <div class="input-wrapper">
                 <div class="input-with-count">
+                    <button type="button" id="chatMenuBtn" class="header-btn chat-menu-btn" aria-label="Chat menu" title="Menu">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <path d="M4 7h16v2H4V7zm0 4h16v2H4v-2zm0 4h16v2H4v-2z" fill="currentColor"/>
+                        </svg>
+                    </button>
                     <input type="text" id="questionInput"
                            placeholder="Ask me anything..."
                            autocomplete="off"
@@ -84,16 +90,24 @@
                            aria-label="Message input">
                     <span class="char-count" id="charCount" aria-live="polite">0/100</span>
                 </div>
-                <button type="submit" id="sendBtn" class="send-btn" aria-label="Send message" title="Send message">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                        <path d="M16.6915026,12.4744748 L3.50612381,13.2599618 C3.19218622,13.2599618 3.03521743,13.4170592 3.03521743,13.5741566 L1.15159189,20.0151496 C0.8376543,20.8006365 0.99,21.89 1.77946707,22.52 C2.41,22.99 3.50612381,23.1 4.13399899,22.8429026 L21.714504,14.0454487 C22.6563168,13.5741566 23.1272231,12.6315722 22.9702544,11.6889879 L4.13399899,1.16346272 C3.34915502,0.9 2.40734225,1.00636533 1.77946707,1.4776575 C0.994623095,2.10604706 0.837654326,3.0486314 1.15159189,3.99021575 L3.03521743,10.4311088 C3.03521743,10.5882061 3.19218622,10.7453035 3.50612381,10.7453035 L16.6915026,11.5307904 C16.6915026,11.5307904 17.1624089,11.5307904 17.1624089,12.0020826 C17.1624089,12.4744748 16.6915026,12.4744748 16.6915026,12.4744748 Z" fill="currentColor"/>
-                    </svg>
-                </button>
+                <div class="send-actions">
+                    <button type="submit" id="sendBtn" class="send-btn" aria-label="Send message" title="Send message">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <path d="M16.6915026,12.4744748 L3.50612381,13.2599618 C3.19218622,13.2599618 3.03521743,13.4170592 3.03521743,13.5741566 L1.15159189,20.0151496 C0.8376543,20.8006365 0.99,21.89 1.77946707,22.52 C2.41,22.99 3.50612381,23.1 4.13399899,22.8429026 L21.714504,14.0454487 C22.6563168,13.5741566 23.1272231,12.6315722 22.9702544,11.6889879 L4.13399899,1.16346272 C3.34915502,0.9 2.40734225,1.00636533 1.77946707,1.4776575 C0.994623095,2.10604706 0.837654326,3.0486314 1.15159189,3.99021575 L3.03521743,10.4311088 C3.03521743,10.5882061 3.19218622,10.7453035 3.50612381,10.7453035 L16.6915026,11.5307904 C16.6915026,11.5307904 17.1624089,11.5307904 17.1624089,12.0020826 C17.1624089,12.4744748 16.6915026,12.4744748 16.6915026,12.4744748 Z" fill="currentColor"/>
+                        </svg>
+                    </button>
+                </div>
             </div>
         </form>
     </div>
 
-    <p class="chat-disclaimer" aria-live="polite">Powered by AI. Surprises and mistakes are possible.</p>
+    <div class="chat-input-footer" aria-live="polite">
+        <p class="chat-disclaimer">Powered by AI. Surprises and mistakes are possible.</p>
+        <div class="chat-footer-responsible-ai">
+            <span class="greeting-responsible-label">Responsible AI:</span>
+            <button type="button" class="responsible-ai-trigger-btn" data-responsible-ai-trigger="true">how Quoteplan uses AI?</button>
+        </div>
+    </div>
 
     <div id="feedbackScreen" class="feedback-screen" aria-live="polite" hidden>
         <div class="feedback-screen-content">
@@ -114,7 +128,7 @@
     </div>
 
     <div id="closeChatModal" class="close-chat-modal">
-        <div class="close-chat-modal-content">
+        <div class="close-chat-modal-content" style="margin-top: 140px;margin-left: 32px;">
             <div class="close-chat-modal-header">
                 <h3>Close Chat</h3>
             </div>
@@ -128,25 +142,62 @@
                     </svg>
                     Clear Chat & Close
                 </button>
-                <button id="keepAndCloseBtn" class="close-chat-btn keep-btn">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                        <path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41L9 16.17z" fill="currentColor"/>
-                    </svg>
-                    Keep Chat & Close
-                </button>
             </div>
             <button id="cancelCloseBtn" class="close-chat-cancel-btn">Cancel</button>
         </div>
     </div>
+
+    <div id="responsibleAiModal" class="responsible-ai-modal" role="dialog" aria-modal="true" aria-labelledby="responsibleAiTitle">
+        <div class="responsible-ai-modal-content">
+            <div class="responsible-ai-modal-header">
+                <h3 id="responsibleAiTitle">How&rsquo;s Quoteplan using AI?</h3>
+                <button type="button" id="responsibleAiCloseBtn" class="responsible-ai-modal-close" aria-label="Close Responsible AI popup">Close</button>
+            </div>
+            <div class="responsible-ai-modal-body">
+                <p>We use AI to uncover insights, answer business-related questions, or propose work we can do for you.</p>
+                <p>We don&rsquo;t send your data to publicly accessible models. We train our AI as described in our Global Privacy Statement.</p>
+                <h4>What you should know</h4>
+                <ul>
+                    <li>AI can do work for you, but you&rsquo;re always in control.</li>
+                    <li>Rutamsoft safeguards customer data and protects privacy using industry-leading technology and practices, and adheres to Responsible AI Principles and Data Stewardship Principles.</li>
+                    <li>Human reviewers may provide quality assurance to improve accuracy on the answers you receive.</li>
+                    <li>If you need extra help, have questions, or if something looks off, get in touch with Rutamsoft support team.</li>
+                    <li>Some AI features may currently be in beta. Pricing, terms, conditions, special features, and service options are subject to change.</li>
+                </ul>
+                <h4>Remember</h4>
+                <ul>
+                    <li>You know your business best, so don&rsquo;t make important business or financial decisions based solely on answers generated by AI.</li>
+                    <li>Remember to review all of your work, even if generated by AI, prior to sharing or sending. You are responsible for anything sent through our platform.</li>
+                    <li>Don&rsquo;t rely on Quoteplan Intelligence Chat for legal, financial, or compliance decisions. Please confirm with a qualified professional as needed.</li>
+                    <li>Some actions may require disclosures or terms not shown here.</li>
+                    <li>Feedback is key to improving AI. Tell us what you think.</li>
+                </ul>
+            </div>
+        </div>
+    </div>
 </div>
 
-<!-- Same-origin API: Python FastAPI only (no PHP). -->
+<!-- API same-origin when opened at https://quoteplan.ai/ -->
 <script>
-window.QUOTEPLAN_CHATBOT_API_URL = "/api/chat";
-window.QUOTEPLAN_CHATBOT_HEALTH_URL = "/api/health";
-window.QUOTEPLAN_CHATBOT_FEEDBACK_URL = "/api/feedback";
-window.QUOTEPLAN_CHATBOT_LIVE_QA_URL = "/api/live_qa";
+(function(){
+  var origin = window.location.origin || '';
+  window.QUOTEPLAN_CHATBOT_API_URL = origin + "/api/chat";
+  window.QUOTEPLAN_CHATBOT_HEALTH_URL = origin + "/api/health";
+  window.QUOTEPLAN_CHATBOT_FEEDBACK_URL = origin + "/api/feedback";
+  // Live QA on quoteplan.net – optional; leave unset for standalone page
+  // window.QUOTEPLAN_CHATBOT_LIVE_QA_URL = "https://quoteplan.net/Chatbot/live-qa-track.php";
+  var d = document.getElementById("domain_chatbot");
+  var u = document.getElementById("username_chatbot");
+  var a = document.getElementById("api_key_chatbot");
+  if (u && u.value) window.QUOTEPLAN_USERNAME_CHATBOT = u.value;
+  if (d && d.value) window.QUOTEPLAN_DOMAIN_CHATBOT = d.value;
+  if (a && a.value) window.QUOTEPLAN_API_KEY_CHATBOT = a.value;
+  if (d) d.value = d.value || window.location.hostname || "quoteplan.ai";
+})();
 </script>
-<script src="chatbot-script.js?v=26"></script>
+<script src="/chatbot-script.js?v=11"></script>
+<script src="/chatbot/chatbot-po.js?v=1"></script>
+<script src="/chatbot/chatbot-project.js?v=8"></script>
+<script src="/chatbot/chatbot-item-catalog.js?v=3"></script>
 </body>
 </html>

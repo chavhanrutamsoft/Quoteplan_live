@@ -1,438 +1,2624 @@
 [
   {
-    "title": "How to Create Lead",
-    "url": "https://youtu.be/NWdPEs8nsRM"
-  },
-  {
-    "title": "Viewing the Sales Order Reports",
-    "url": "https://youtu.be/Sq8Kaely54A"
-  },
-  {
-    "title": "Viewing MR report",
-    "url": "https://youtu.be/ytOeksSRIvY"
-  },
-  {   
-    "title": "Create and modify items",
-    "url": "https://youtu.be/UfiJWIkxEak"
-  },
-  {
-    "title": "Move/Copy/Delete items",
-    "url": "https://youtu.be/Yp9rPa6YPI0"
-  },
-  {
-    "title": "How to Create New Make in item",
-    "url": "https://youtu.be/-D8q3xIAbgo"
-  },
-  {
-    "title": "Uploading Documents to Items",
-    "url": "https://youtu.be/MeQuLENdpuY"
-  },
-  {
-    "title": "Updating Inventory for Items",
-    "url": "https://youtu.be/Eo7BdRs6X2k"
-  },
-  {
-    "title": "Updating Labor in bulk for items",
-    "url": "https://youtu.be/y-DU65eLUe4"
-  },
-  {
-    "title": "Updating Labor Details in item",
-    "url": "https://youtu.be/KyJSKH1iNwU"
-  },
-  {
-    "title": "Linking Preferred Vendors to Items",
-    "url": "https://youtu.be/yodk829bebo"
-  },
-  {
-    "title": "How to Search Item",
-    "url": "https://youtu.be/LCaPPoIvFVI"
-  },
-  {
-    "title": "Search Items using Advanced Search Filter",
-    "url": "https://youtu.be/m1kwYaYlW_I"
-  },
-  {
-    "title": "Link Accessories to an Item",
-    "url": "https://youtu.be/FEdO4RNWQQE"
-  },
-  {
-    "title": "Creating Sub-assemblies for Items",
-    "url": "https://youtu.be/0xEf68OiHBs"
-  },
-  {
-    "title": "How to Create / Modify sub assembly using item import",
-    "url": "https://youtu.be/LiFsQ5R-gjM"
-  },
-  {
-    "title": "How to mark preferred items",
-    "url": "https://youtu.be/8pamI6s1rxA"
-  },
-  {
-    "title": "Understanding the Item Color Coding",
-    "url": "https://youtu.be/n75KFW2zlzw"
-  },
-  {
-    "title": "How to Create Dummy Item",
-    "url": "https://youtu.be/0BnH1s9NNO8"
-  },
-  {
-    "title": "Update Prices Using Discount Code",
-    "url": "https://youtu.be/U0Wptfi-lM4"
-  },
-  {
-    "title": "Creating and Deleting a Project",
-    "url": "https://youtu.be/mVJST46dw84"
-  },
-  {
-    "title": "Create project using copy project feature",
-    "url": "https://youtu.be/DUt-5Xd1DnQ"
-  },
-  {
-    "title": "Copying a Project",
-    "url": "https://youtu.be/bpZ2Ial3mqU"
-  },
-  {
-    "title": "Exploring the Project P&L feature - Actual values",
-    "url": "https://youtu.be/KCPRPJCFSpo"
-  },
-  {
-    "title": "Project P & L feature",
-    "url": "https://youtu.be/7kiKBQ__YUc"
-  },
-  {
-    "title": "Exploring the Project 360° view",
-    "url": "https://youtu.be/BL3ptaGEh1A"
-  },
-  {
-    "title": "Steps to Assign Multiple Users to Labor in a Project",
-    "url": "https://youtu.be/sLRFVb_gkos"
-  },
-  {
-    "title": "Tracking project activities, write notes, assign champion",
-    "url": "https://youtu.be/6mI0hrlXKK4"
-  },
-  {
-    "title": " Copying items from old project BOM to the current project BOM:",
-    "url": "https://youtu.be/j7ciVgLIl5M"
-  },
-  {
-    "title": " BOM Import",
-    "url": "https://youtu.be/SRe-BPNDGY4"
-  },
-  {
-    "title": " BOM Revision Control",
-    "url": "https://youtu.be/BgJh9og1QKY"
-  },
-  {
-    "title": " Lock BOM Revisions",
-    "url": "https://youtu.be/f859EMTAKPw"
-  },
-  {
-    "title": "  Sync Item Attributes into BOM Folder Sync",
-    "url": "https://youtu.be/AdJrMAv8EoY"
-  },
-  {
-    "title": "  Sync Item Attributes into BOM Spreadsheet Sync",
-    "url": "https://youtu.be/iW5aDpbyhwk"
-  },
-  {
-    "title": " Sync Item Attributes into BOM Catalog Sync (Spreadsheet only)",
-    "url": "https://youtu.be/XrXqse2k57g"
-  },
-  {
-    "title": "Generate Custom Offer Letter / Quotation",
-    "url": "https://youtu.be/sseyv1spBgc"
-  },
-  {
-    "title": " Spreadsheet-Type BOM",
-    "url": "https://youtu.be/UP8UIjjd0UA"
-  },
-  {
-    "title": "BOM vs Inventory",
-    "url": "https://youtu.be/n9GxfDHnehg"
-  },
-  {
-    "title": " How to compare BOM disc price and Item master disc price",
-    "url": "https://youtu.be/B4Rrsbq8_lU"
-  },
-  {
-    "title": "Generating Offer Letter in g-doc in the new BOM interface",
-    "url": "https://youtu.be/gbMChXxKFz8"
-  },
-  {
-    "title": " How to Create SO",
-    "url": "https://youtu.be/ow7s-2l2KO0"
-  },
-  {
-    "title": "Creating a Work Order in QuotePlan",
-    "url": "https://youtu.be/vKr2dZc0I4k"
-  },
-  {
-    "title": "Create Purchase Requisition (PR) from PR module",
-    "url": "https://youtu.be/lJb1Q73V2Yw"
-  },
-  {
-    "title": " Vendor reply to RFQ / PR",
-    "url": "https://youtu.be/HFv6_Zly8r0"
-  },
-  {
-    "title": "Create GRN from Create GRN Menu",
-    "url": "https://youtu.be/oVaMJKrjGZc"
-  },
-  {
-    "title": "Quality Control (QC)",
-    "url": "https://youtu.be/7KprA8ngcyk"
-  },
-  {
-    "title": "One-Click GRN (From PO)",
-    "url": "https://youtu.be/mtXB04TPuHo"
-  },
-  {
-    "title": " Transfer Unused Project Material",
-    "url": "https://youtu.be/btVBx2ok1Q0"
-  },
-  {
-    "title": "Transfer Unused Project Material",
-    "url": "https://youtu.be/TwKawIoqjAI"
-  },
-  {
-    "title": "Transfer Material Project to Project",
-    "url": "https://youtu.be/Uju38md46ac"
-  },
-  {
-    "title": "Transfer material from one project to another in bulk",
-    "url": "https://youtu.be/AIkTS7Hz6dA"
-  },
-  {
-    "title": " Create GRN for dummy items",
-    "url": "https://youtu.be/PPg4H830L5A"
-  },
-  {
-    "title": " MR from GRN (One-Click MR)",
-    "url": "https://youtu.be/3GJR1muPNIo"
-  },
-  {
-    "title": " Material Release (MR) Based on Location-Specific Stock",
-    "url": "https://youtu.be/adTVZ_cEKR0"
-  },
-  {
-    "title": "Release Material Based on Project + Location + Task",
-    "url": "https://youtu.be/TBFFJjuPwWA"
-  },
-  {
-    "title": "Material Release for Multiple Tasks",
-    "url": "https://youtu.be/dTRZF9X2tTw"
-  },
-  {
-    "title": "Releasing Partial Panel Quantity",
-    "url": "https://youtu.be/9uOsFHxo8Us"
-  },
-  {
-    "title": "Create Delivery Challan",
-    "url": "https://youtu.be/MmhsqyoupuQ"
-  },
-  {
-    "title": "Create RMA using create DC for multiple task",
-    "url": "https://youtu.be/7F0_EEdKPXQ"
-  },
-  {
-    "title": "Create a Normal Invoice",
-    "url": "https://youtu.be/oedI9Jgl54A"
-  },
-  {
-    "title": ":Create a Packing Slip",
-    "url": "https://youtu.be/10FLYHkjgZ8"
-  },
-  {
-    "title": "Create an Invoice from a Sales Order",
-    "url": "https://youtu.be/N5o3u4xGyBs"
-  },
-  {
-    "title": "Service invoice Creation Using Timesheet:",
-    "url": "https://youtu.be/j_x_EcYrOvw"
-  },
-  {
-    "title": "Create a Credit Memo",
-    "url": "https://youtu.be/LVHVgkGXImo"
-  },
-  {
-    "title": ":  Create an Account Receivable (AR)",
-    "url": "https://www.youtube.com/watch?v=BHVdzfVJVvE"
-  },
-  {
-    "title": ": View Voucher",
-    "url": "https://youtu.be/EjyG0hSQ_UQ"
-  },
-  {
-    "title": "Create & Import Business Entity",
-    "url": "https://youtu.be/BBx9_EeDlUI"
-  },
-  {
-    "title": "Import Business Entity",
-    "url": "https://youtu.be/B638tF_ATi0"
-  },
-  {
-    "title": ":Creating a Business Entity Contact",
-    "url": "https://youtu.be/67mAEjFewjo"
-  },
-  {
-    "title": "Importing Business Entity Contacts",
-    "url": "https://youtu.be/2PL1R7FyiIM"
-  },
-  {
-    "title": "Create Timesheet in Time Tracking",
-    "url": "https://youtu.be/4yHKKhi8AWs"
-  },
-  {
-    "title": "Create Task in Time Tracking",
-    "url": "https://youtu.be/qi2vEU-O1Yc"
-  },
-  {
-    "title": "Holiday Calendar in Time Tracking",
-    "url": "https://youtu.be/9feAIZPdwds"
-  },
-  {
-    "title": "Automatic Calculations & Validations in Time Tracking",
-    "url": "https://youtu.be/dfP-AOPSpmU"
-  },
-  {
-    "title": "PTO & Future Entries in Time Tracking",
-    "url": "https://youtu.be/MRy2E0eXxtg"
-  },
-  {
-    "title": "Send Timesheet for Approval in Time Tracking",
-    "url": "https://youtu.be/YrQjzWMOwmU"
-  },
-  {
-    "title": "Reject Timesheet in Time Tracking",
-    "url": "https://youtu.be/mo3fzG4Dvwo"
-  },
-  {
-    "title": "Create an Expense Sheet",
-    "url": "https://youtu.be/Xjtv9dU417o"
-  },
-  {
-    "title": "Submit Expense Sheet for Approval",
-    "url": "https://youtu.be/h3f3bJm1SAI"
-  },
-  {
-    "title": "Approve Expense in Expense Tracking ",
-    "url": "https://youtu.be/fuDsxSEY_pU"
-  },
-  {
-    "title": "Managing Reimbursements",
-    "url": "https://youtu.be/mBHtvdCKYvE"
-  },
-  {
-    "title": "Inventory Management System (IMS)",
-    "url": "https://youtu.be/u2BC5rmU31U"
-  },
-  {
-    "title": "Category Management in Item Master",
-    "url": "https://youtu.be/wCKxp7HdRd8"
-  },
-  {
-    "title": "How to Move Entire Folder",
-    "url": "https://youtu.be/Nu_3B4gYwOk"
-  },
-  {
-    "title": "Delete Duplicate Items in QuotePlan",
-    "url": "https://youtu.be/iD0Ky3fxzJk"
-  },
-  {
-    "title": "Vendor Reply to RFQ/PR",
-    "url": "https://youtu.be/Bqe7pJK2D7E"
-  },
-  {
-    "title": "Vendor Confirmation Data",
-    "url": "https://youtu.be/tpZXetyyfO8"
-  },
-  {
-    "title": "Daily Timesheet Report",
-    "url": "https://youtu.be/sbV0XfxlsPw"
-  },
-  {
-    "title": "Current Stock Report",
-    "url": "https://youtu.be/TKUccZ-P5WA"
-  },
-  {
-    "title": "Stock on Previous Date Report",
-    "url": "https://youtu.be/KpVNgTqEPnU"
-  },
-  {
-    "title": "Stock by Project Report",
-    "url": "https://youtu.be/4SXzHNerX18"
-  },
-  {
-    "title": "MR Report by Task",
-    "url": "https://youtu.be/tJgQk7pUgGA"
-  },
-  {
-    "title": "Adjust Inventory Report",
-    "url": "https://youtu.be/MaeMBQwU8ZQ"
-  },
-  {
-    "title": "How to Convert Lead",
-    "url": "https://youtu.be/NrYWMBTc1cs"
-  },
-  {
-    "title": "Approval Workflow in Time Tracking",
-    "url": "https://youtu.be/m56Zh83AqiM"
-  },
-  {
-    "title": "Delivery Challan (DC) for Multiple Tasks",
-    "url": "https://youtu.be/ENLERoWtXAg"
-  },
-  {
-    "title": "Create MR for Dummy Items",
-    "url": "https://youtu.be/PPg4H830L5A"
-  },
-  {
-    "title": "Create GRN from Mobile (Android / iOS)",
-    "url": "https://youtu.be/evRfLlEpFM8"
-  },
-  {
-    "title": "Create Purchase Order (PO) from PR",
-    "url": "https://youtu.be/QRFiAOWhnWc"
+    "title": "Purchase Requisition (PR) - Create, Export & Send Email",
+    "url": "https://youtu.be/lJb1Q73V2Yw",
+    "aliases": [  
+      "create PR",
+      "create purchase requisition",
+      "export PR",
+      "export purchase requisition",
+      "send PR email",
+      "send purchase requisition email",
+      "email purchase requisition",
+      "purchase requisition create",
+      "purchase requisition export",
+      "purchase requisition send email",
+      "PR creation process",
+      "PR export process",
+      "PR email process",
+      "how to create PR",
+      "how to export PR",
+      "how to send PR email",
+      "create export send PR",
+      "create export email purchase requisition",
+      "Explain PR"
+    ]
+  },
+  {
+    "title": "Creating PO from MM view",
+    "url": "https://youtu.be/BL3ptaGEh1A",
+    "aliases":[
+      "how to create PO from MM",
+      "how can i create PO from MM",
+      "how do i create PO from MM",
+      "create PO from MM",
+      "how to create PO from MM view",
+      "how to create purchase order from MM",
+      "create purchase order from MM",
+      "create PO from material management",
+      "how to create PO from material management",
+      "Steps to Create PO from MM and Email to Vendor",
+      "How do you access the MM View for a project",
+      "What permissions are required to access the MM feature",
+      "How do you select items for creating a Purchase Order",
+      "What buttons become available after selecting item checkboxes",
+      "How can a vendor be assigned to selected items in mm or material management",
+      "How do you assign a task to selected items",
+      "How do you set the Material Required Date",
+      "How do you approve selected items",
+      "What are the two methods available for calculating the Due Date",
+      "What is the complete workflow for creating a Purchase Order from MM View",
+      "If two items require different vendors, how would you create the Purchase Order",
+      "What does MM stand for",
+      "What is a Purchase Order (PO)",
+      "How can a user view a created Purchase Order from MM View",
+      "Creating a Purchase Order (PO) from the Material Management View"
+    ]
+  },
+  {
+    "title": "Vendor Response to Purchase Requisition (PR)",
+    "url": "https://youtu.be/Bqe7pJK2D7E",
+    "aliases": [
+      "vendor response to PR",
+      "vendor response to purchase requisition",
+      "PR vendor response",
+      "purchase requisition vendor response",
+      "vendor quotation for PR",
+      "vendor reply to PR",
+      "supplier response to PR",
+      "supplier quotation for purchase requisition",
+      "respond to PR",
+      "vendor PR workflow",
+      "PR response process",
+      "RFQ vendor response",
+      "How work vendor response for PR"
+    ]
+  },
+  {
+    "title": "How to populate vendor data into PR Manually and Import by CSV",
+    "url": "https://youtu.be/tpZXetyyfO8",
+    "aliases": [
+      "update vendor data into PR",
+      "vendor data update in PR",
+      "manual vendor update in PR",
+      "import vendor data by csv",
+      "PR vendor data import",
+      "vendor csv upload",
+      "supplier data import in PR",
+      "bulk vendor data import",
+      "update PR vendor details",
+      "How to update Vendor Data into PR"
+    ]
+  },
+  {
+    "title": "Update Vendor Data into PR using AI",
+    "url": "https://youtu.be/mIMms8vfdu4",
+    "aliases": [
+      "how to update vendor data into PR using AI",
+      "how can i update vendor data into PR using AI",
+      "how do i update vendor data into PR using AI",
+      "how to populate vendor data into PR using AI",
+      "how can i populate vendor data into PR using AI",
+      "how do i populate vendor data into PR using AI",
+      "update vendor data into PR using AI",
+      "populate vendor data into PR using AI",
+      "update PR vendor data using PR",
+      "populate PR vendor data using AI",
+      "AI based vendor data update",
+      "PR vendor AI process"
+    ]
+  },
+  {
+    "title": "What to Do After a Vendor Response is Received for PR",
+    "url": "https://youtu.be/WsnOpQ_-9zw",
+    "aliases": [
+      "what to do after vendor response is received for PR",
+      "what to do after vendor response in PR",
+      "steps after vendor response in PR",
+      "process after vendor response in purchase requisition",
+      "how to process vendor response in PR",
+      "how can i process vendor response in PR",
+      "how do i process vendor response in PR",
+      "PR vendor response workflow",
+      "purchase requisition vendor response process",
+      "what happens after vendor response in PR",
+      "next step after vendor response in PR",
+      "supplier response process in PR"
+    ]
+  },
+  {
+    "title": "How to Add Another Vendor in PR from MM View",
+    "url": "https://youtu.be/1K1Ee2nUPcg",
+    "aliases": [
+      "how to add another vendor in PR from MM view",
+      "how can i add another vendor in PR from MM view",
+      "how do i add another vendor in PR from MM view",
+      "add vendor in purchase requisition from MM",
+      "add extra vendor in PR from MM",
+      "add supplier in PR from MM",
+      "how to add supplier in PR from MM",
+      "mm view PR vendor process from MM",
+      "how to update vendors in PR from MM",
+      "add new vendor in existing PR from MM"
+    ]
+  },
+  {
+    "title": "how to create PR for dummy items",
+    "url": "https://youtu.be/PPg4H830L5A",
+    "aliases": [
+      "how to create PR for dummy item",
+      "how can i create PR for dummy item",
+      "how do i create PR for dummy item",
+      "create PR for dummy item",
+      "dummy item PR creation",
+      "purchase requisition for dummy item",
+      "create purchase requisition for dummy item",
+      "dummy item purchase requisition",
+      "raise PR for dummy item",
+      "generate PR for dummy item",
+      "pr for dummy item",
+      "dummy item PR",
+      "create dummy item PR",
+      "PR process for dummy item",
+      "dummy item procurement process"
+    ]
+  },
+  {
+    "title": "How to Create purchase order (PO) from purchase requisition (PR) Module/Interface",
+    "url": "https://youtu.be/QRFiAOWhnWc",
+    "aliases": [
+      "how to create po from pr module",
+      "how can i create po from pr module",
+      "how do i create po from pr module",
+      "how to create po from pr interface",
+      "create po from pr",
+      "po creation from pr",
+      "purchase order from purchase requisition",
+      "generate po from pr",
+      "convert pr to po",
+      "create purchase order from pr",
+      "purchase order generation from pr",
+      "create po using pr",
+      "pr module po creation",
+      "how to convert pr into po",
+      "po creation process from pr"
+    ]
+  },
+  {
+    "title": "PO Approval - Prepared By, Checked By, Authorized By",
+    "url": "https://youtu.be/Mb_VI7G4Ot0",
+    "aliases": [
+      "po approval",
+      "purchase order approval",
+      "prepared by checked by authorized by",
+      "po approval workflow",
+      "po approval process",
+      "prepared by in po",
+      "checked by in po",
+      "authorized by in po",
+      "purchase order authorization",
+      "po authorization process",
+      "how to approve po",
+      "how can i approve po",
+      "how do i approve po",
+      "po prepared by setup",
+      "po checked by setup",
+      "po authorized by setup",
+      "po signoff process",
+      "purchase order signoff"
+    ]
+  },
+  {
+    "title": "Create, Modify, Export, Download and Send Email for Purchase Order (PO)",
+    "url": "https://youtu.be/eix4_IaosWo",
+    "aliases": [
+      "how to create PO",
+      "how can i create PO",
+      "how do i create PO",
+      "create PO",
+      "purchase order creation",
+      "generate PO",
+      "how to modify PO",
+      "modify PO",
+      "edit purchase order",
+      "update PO",
+      "how to export PO",
+      "export PO",
+      "download PO",
+      "how to download PO",
+      "send PO email",
+      "how to send po email",
+      "email purchase order",
+      "PO creation process",
+      "PO modification process",
+      "PO export process",
+      "PO email process",
+      "Explian Purchase Order (PO) process",
+      "create modify export download send PO"
+    ]
   },
   {
     "title": "How to Create PO from MRP Module",
-    "url": "https://youtu.be/xBdMgmLq_Eg"
+    "url": "https://youtu.be/xBdMgmLq_Eg",
+    "aliases": [
+      "how to create po from MRP module",
+      "how can i create po from MRP module",
+      "how do i create po from MRP module",
+      "create po from MRP",
+      "purchase order from MRP",
+      "MRP to po process",
+      "convert MRP to po",
+      "create purchase order from MRP",
+      "MRP purchase order workflow"
+    ]
   },
   {
-    "title": "Insert PO Prices into Item Master",
-    "url": "https://youtu.be/FO0aqQX7Y74"
+    "title": "How to Send PO Discounted Price into Item Master",
+    "url": "https://youtu.be/KUX7zjUpu0s",
+    "aliases": [
+      "how to send po discounted price into item master",
+      "how to insert po discounted price into item master",
+      "how to update po discounted price into item master",
+      "how can i send po discounted price into item master",
+      "how do i send po discounted price into item master",
+      "send po discounted price into item master",
+      "update item master with po discounted price",
+      "po discounted price update",
+      "update discounted price from po",
+      "sync po discounted price with item master",
+      "purchase order discounted price update",
+      "po pricing update in item master",
+      "update item price from po"
+    ]
   },
   {
-    "title": "Create PO for Dummy Item",
-    "url": "https://youtu.be/PPg4H830L5A"
+    "title": "How to Import BOM Prices to PO",
+    "url": "https://youtu.be/2UvJih56YMk",
+    "aliases": [
+      "how to import bom prices to po",
+      "how can i import bom prices to po",
+      "how do i import bom prices to po",
+      "insert bom prices to po",
+      "bom price import to po",
+      "update po using bom prices",
+      "copy bom prices to po",
+      "bom pricing in po",
+      "purchase order bom pricing",
+      "sync bom prices to po",
+      "po price update from bom",
+      "import bom prices into po",
+      "bom to po pricing",
+      "update po prices from bom",
+      "bom price transfer to po"
+    ]
   },
   {
-    "title": "Cancel Purchase Order",
-    "url": "https://youtu.be/r2lUcPnZ-uI"
+    "title": "How to Insert/Sync PO Prices to Item Master",
+    "url": "https://youtu.be/FO0aqQX7Y74",
+    "aliases": [
+      "how to insert po prices to item master",
+      "how to sync po prices to item master",
+      "how can i sync po prices to item master",
+      "how do i sync po prices to item master",
+      "insert po prices to item master",
+      "sync po prices to item master",
+      "po price update in item master",
+      "purchase order prices to item master",
+      "item master po pricing update"
+    ]
   },
   {
-    "title": "Import BOM Prices in PO",
-    "url": "https://youtu.be/2UvJih56YMk"
+    "title": "How to Track Revisions in PO",
+    "url": "https://youtu.be/N1kHhKPiu2Y",
+    "aliases": [
+      "how to track revisions in po",
+      "how can i track revisions in po",
+      "how do i track revisions in po",
+      "track po revisions",
+      "po revision tracking",
+      "view po revisions",
+      "check po revision changes",
+      "po version tracking",
+      "revision history in po",
+      "how to Tracking PO Revisions",
+      "purchase order revisions"
+    ]
   },
   {
-    "title": "Create PR from MM View",
-    "url": "https://youtu.be/KJKq74wFVto"
+    "title": "How to Create Custom Email Template and Send Email",
+    "url": "https://youtu.be/kiT9qZj9HMI",
+    "aliases": [
+      "how to create custom email template",
+      "how can i create custom email template",
+      "how do i create custom email template",
+      "create custom email template",
+      "custom email template setup",
+      "email template creation",
+      "create email format",
+      "custom mail template",
+      "send email template",
+      "email template configuration",
+      "how to send email using template",
+      "send email using custom template",
+      "email template workflow",
+      "custom email design",
+      "email template process",
+      "mail template setup",
+      "create and send email template",
+      "email template customization",
+      "customize email template",
+      "email template management"
+    ]
   },
   {
-    "title": "Create PO from MM View",
-    "url": "https://youtu.be/I91KJR0hxSQ"
+    "title": "How to Cancel PO",
+    "url": "https://youtu.be/r2lUcPnZ-uI",
+    "aliases": [
+      "how to cancel po",
+      "how can i cancel po",
+      "how do i cancel po",
+      "cancel po",
+      "cancel purchase order",
+      "po cancellation",
+      "purchase order cancellation",
+      "po cancel process",
+      "purchase order cancel workflow"
+    ]
   },
   {
-    "title": "Assign Multiple Tasks and Users in Project Settings",
-    "url": "https://youtu.be/OeVUPmGIurc"
+    "title": "How Multi-Currency Works in PO",
+    "url": "https://youtu.be/4OBeSmCCaPE",
+    "aliases": [
+      "how multi currency works in po",
+      "how does multi currency work in po",
+      "how can i use multi currency in po",
+      "how do i use multi currency in po",
+      "multi currency in po",
+      "multi currency po workflow",
+      "currency conversion in po",
+      "foreign currency po",
+      "multiple currency purchase order",
+      "currency exchange in po"
+    ]
   },
   {
-    "title": "Task Activity Data in Project P&L Tab",
-    "url": "https://youtu.be/OBf1v3ZM5fY"
+    "title": "Vendor PO Acknowledgement and Edit Vendor Confirmation Data",
+    "url": "https://youtu.be/JVr7Wl0Uqvk",
+    "aliases": [
+      "vendor po acknowledgement",
+      "po acknowledgement",
+      "vendor confirmation data",
+      "edit vendor confirmation data",
+      "how to edit vendor confirmation data",
+      "how can i edit vendor confirmation data",
+      "how do i edit vendor confirmation data",
+      "vendor po confirmation",
+      "purchase order acknowledgement",
+      "vendor acknowledgement process",
+      "po vendor confirmation",
+      "update vendor confirmation",
+      "modify vendor confirmation data"
+    ]
   },
   {
-    "title": "Budget Management in Project P&L Tab",
-    "url": "https://youtu.be/xbmJi_bow0c"
+    "title": "Vendor PO Acknowledgement using File Import",
+    "url": "https://youtu.be/IUGSCFpktFU",
+    "aliases": [
+      "how to do vendor po acknowledgement using file import",
+      "how can i do vendor po acknowledgement using file import",
+      "how do i do vendor po acknowledgement using file import",
+      "how to import vendor po acknowledgement",
+      "how can i import vendor po acknowledgement",
+      "how do i import vendor po acknowledgement",
+      "vendor po acknowledgement using file import",
+      "po acknowledgement import",
+      "import vendor po acknowledgement",
+      "upload vendor po acknowledgement",
+      "vendor confirmation import",
+      "po vendor confirmation import",
+      "vendor acknowledgement file upload",
+      "import vendor confirmation data"
+    ]
+  },
+  {
+    "title": "Vendor Acknowledgement using AI Model",
+    "url": "https://youtu.be/GeK5I2R_3nc",
+    "aliases": [
+      "how to process vendor ack using ai",
+      "how can i process vendor ack using ai",
+      "how do i process vendor ack using ai",
+      "how to update vendor ack using ai",
+      "how can i update vendor ack using ai",
+      "how do i update vendor ack using ai",
+      "vendor ack using ai",
+      "vendor acknowledgement using ai",
+      "ai vendor acknowledgement",
+      "ai vendor ack",
+      "vendor po acknowledgement using ai",
+      "vendor confirmation using ai",
+      "ai based vendor acknowledgement"
+    ]
+  },
+  {
+    "title": "how to create PO for dummy items",
+    "url": "https://youtu.be/PPg4H830L5A",
+    "aliases": [
+      "how to create PO for dummy item",
+      "how can i create PO for dummy item",
+      "how do i create PO for dummy item",
+      "create PO for dummy item",
+      "dummy item PO creation",
+      "purchase order for dummy item",
+      "create purchase order for dummy item",
+      "dummy item purchase order",
+      "raise PO for dummy item",
+      "generate PO for dummy item",
+      "PO for dummy item",
+      "dummy item PO",
+      "create dummy item PO",
+      "PO process for dummy item"
+    ]
+  },
+  {
+    "title": "Create Expense Sheet",
+    "url": "https://youtu.be/Xjtv9dU417o",
+    "aliases": [
+      "how to create expense sheet",
+      "how can i create expense sheet",
+      "how do i create expense sheet",
+      "create expense sheet",
+      "new expense sheet",
+      "expense sheet workflow",
+      "how to export expense sheet",
+      "how can i export expense sheet",
+      "how do i export expense sheet",
+      "how to export expense sheet pdf",
+      "how to export expense sheet pdf with reports"
+    ]
+  },
+  {
+    "title": "how to submit expensesheet for approval",
+    "url": "https://youtu.be/h3f3bJm1SAI",
+    "aliases": [
+      "how to send expensesheet for approval",
+      "how can i send expensesheet for approval",
+      "how do i send expensesheet for approval",
+      "how to send expensesheet to supervisor",
+      "how to send expensesheet to project manager",
+      "how to send expensesheet to client"
+    ]
+  },
+  {
+    "title": "ExpenseSheet Approval, Rejection & Views (Client/Manager/Supervisor)",
+    "url": "https://youtu.be/fuDsxSEY_pU",
+    "aliases": [
+      "expensesheet approval",
+      "expensesheet reject",
+      "approve expensesheet",
+      "reject expensesheet",
+      "client view expenseheet",
+      "manager view expensesheet",
+      "supervisor view expensesheet",
+      "how to approve expensesheet",
+      "how can i approve expensesheet",
+      "how do i approve expensesheet",
+      "how to reject expensesheet",
+      "how can i reject expensesheet",
+      "how do i reject expensesheet",
+      "expensesheet approval process"
+    ]
+  },
+  {
+    "title": "What to Do After ExpenseSheet is Rejected",
+    "url": "https://youtu.be/vDEhzWMc-PY",
+    "aliases": [
+      "what to do after expensesheet is rejected",
+      "after expensesheet rejection",
+      "expensesheet rejected what next",
+      "what happens after expensesheet rejection",
+      "how to handle rejected expensesheet",
+      "how can i handle rejected expensesheet",
+      "how do i handle rejected expensesheet",
+      "expensesheet rejection process",
+      "fix rejected expensesheet",
+      "edit rejected expensesheet",
+      "modify expensesheet after rejection",
+      "expensesheet correction process",
+      "rejected expensesheet workflow"
+    ]
+  },
+  {
+    "title": "Reimbursement  Status Tracking & Payment Actions (Paid, Pending, Partial, Rejected)",
+    "url": "https://youtu.be/mBHtvdCKYvE",
+    "aliases": [
+      "Reimbursement  status",
+      "Reimbursement  tracking",
+      "how to check Reimbursement  status",
+      "how can i check Reimbursement  status",
+      "how do i check Reimbursement  status",
+      "paid expense",
+      "pending expense",
+      "partial paid expense",
+      "rejected expense",
+      "view Reimbursement  status",
+      "expense payment status",
+      "expense workflow status",
+      "expense paid process",
+      "how to mark expense as paid",
+      "how can i mark expense as paid",
+      "how do i mark expense as paid",
+      "partial payment expense",
+      "how to do partial payment expense",
+      "how to do fully paid payment expense",
+      "expense partial paid process",
+      "reject expense process",
+      "how to reject expense",
+      "reimbursement approval and payment workflow",
+      "how to managing reimbursements"
+    ]
+  },
+  {
+    "title": "How to Create Timesheet",
+    "url": "https://youtu.be/4yHKKhi8AWs",
+    "aliases": [
+      "how to create timesheet",
+      "how can i create timesheet",
+      "how do i create timesheet",
+      "create timesheet",
+      "new timesheet",
+      "timesheet entry",
+      "add timesheet",
+      "timesheet workflow",
+      "fill timesheet",
+      "Explain timesheet",
+      "how to create timesheet in Time Tracking"
+    ]
+  },
+  {
+    "title": "Create Task-Based Timesheet",
+    "url": "https://youtu.be/qi2vEU-O1Yc",
+    "aliases": [
+      "how to create task based timesheet",
+      "how can i create task based timesheet",
+      "how do i create task based timesheet",
+      "create task based timesheet"
+    ]
+  },
+  {
+    "title": "how to submit timesheet for approval",
+    "url": "https://youtu.be/YrQjzWMOwmU",
+    "aliases": [
+      "how to send timesheet for approval",
+      "how can i send timesheet for approval",
+      "how do i send timesheet for approval",
+      "how to send timesheet to supervisor",
+      "how to send timesheet to project manager",
+      "how to send timesheet to client"
+    ]
+  },
+  {
+    "title": "Timesheet Approval, Rejection & Views (Client/Manager/Supervisor)",
+    "url": "https://youtu.be/m56Zh83AqiM",
+    "aliases": [
+      "how to approve timesheet in bulk",
+      "how can i approve timesheet in bulk",
+      "how do i approve timesheet in bulk",
+      "approve timesheet in bulk",
+      "bulk approve timesheet",
+      "bulk timesheet approval",
+      "bulk timesheet approval process",
+      "bulk timesheet approval workflow",
+      "bulk timesheet approval status",
+      "Timesheet approval",
+      "Timesheet reject",
+      "approve Timesheet",
+      "reject Timesheet",
+      "client view Timesheet",
+      "manager view Timesheet",
+      "supervisor view Timesheet",
+      "how to approve Timesheet",
+      "how can i approve Timesheet",
+      "how do i approve Timesheet",
+      "how to reject Timesheet",
+      "how can i reject Timesheet",
+      "how do i reject Timesheet",
+      "Timesheet approval workflow",
+      "Timesheet rejection workflow",
+      "Timesheet approval process"
+    ]
+  },
+  {
+    "title": "What to Do After Timesheet is Rejected",
+    "url": "https://youtu.be/mo3fzG4Dvwo",
+    "aliases": [
+      "what to do after Timesheet is rejected",
+      "after Timesheet rejection",
+      "Timesheet rejected what next",
+      "what happens after Timesheet rejection",
+      "how to handle rejected Timesheet",
+      "how can i handle rejected Timesheet",
+      "how do i handle rejected Timesheet",
+      "Timesheet rejection process",
+      "fix rejected Timesheet",
+      "edit rejected Timesheet",
+      "modify Timesheet after rejection",
+      "Timesheet correction process",
+      "rejected Timesheet workflow"
+    ]
+  },
+  {
+    "title": "Assign Project, Labor Code and User for Timesheet Creation",
+    "url": "https://youtu.be/OgsDdArP0jA",
+    "aliases": [
+      "how to assign project labor code and user for timesheet",
+      "how can i assign project labor code and user for timesheet",
+      "how do i assign project labor code and user for timesheet",
+      "project labor code user assignment for timesheet",
+      "how to assign labor and user for timesheet"
+    ]
+  },
+  {
+    "title": "Bulk Assign Project, Labor Code and User",
+    "url": "https://youtu.be/sLRFVb_gkos",
+    "aliases": [
+      "how to bulk assign project labor code and user",
+      "how can i bulk assign project labor code and user",
+      "how do i bulk assign project labor code and user",
+      "bulk assign project labor code user",
+      "how to bulk assign project labor and user",
+      "bulk user assignment for timesheet",
+      "bulk labor code mapping",
+      "multiple user project assignment",
+      "bulk project mapping for timesheet",
+      "bulk labor setup for timesheet",
+      "bulk assignment workflow",
+      "project labor user bulk update"
+    ]
+  },
+  {
+    "title": "Bulk Assign User and Task for Timesheet Creation",
+    "url": "https://youtu.be/OeVUPmGIurc",
+    "aliases": [
+      "how to bulk assign user and task for timesheet",
+      "how can i bulk assign user and task for timesheet",
+      "how do i bulk assign user and task for timesheet",
+      "bulk assign user and task for timesheet creation",
+      "timesheet user task assignment",
+      "bulk task assignment for timesheet",
+      "assign task before creating timesheet",
+      "how to assign assign user task for timesheet",
+      "bulk project task mapping for timesheet",
+      "how to Assign Multiple Tasks and Users in Project Settings",
+      "multiple user task assignment for timesheet"
+    ]
+  },
+  {
+    "title": "Assign Project, Task and User for Timesheet Creation",
+    "url": "https://youtu.be/qrix-Y_qDS8",
+    "aliases": [
+      "how to assign project task and user for timesheet",
+      "how can i assign project task and user for timesheet",
+      "how do i assign project task and user for timesheet",
+      "assign project task user for timesheet",
+      "timesheet project task assignment",
+      "assign user to project task"
+    ]
+  },
+  {
+    "title": "How to Link Cost and Bill Rate to User",
+    "url": "https://youtu.be/igz53bA2kaw",
+    "aliases": [
+      "how to link cost and bill rate to user",
+      "how can i link cost and bill rate to user",
+      "how do i link cost and bill rate to user",
+      "link cost and bill rate to user",
+      "user cost and bill rate setup",
+      "assign cost rate to user",
+      "assign bill rate to user",
+      "user cost mapping",
+      "bill rate mapping",
+      "cost and billing setup for user",
+      "cost rate and bill rate assignment",
+      "how to link user cost and user bill rate"
+    ]
+  },
+  {
+    "title": "Global Settings - Bulk Link User and Labor Code",
+    "url": "https://youtu.be/4zhHVr8_CGI",
+    "aliases": [
+      "how to bulk link global user and labor code",
+      "how can i bulk link global user and labor code",
+      "how do i bulk link global user and labor code",
+      "global settings user labor code link",
+      "bulk link global user labor code",
+      "global user labor code mapping in bulk",
+      "global labor code assignment",
+      "bulk labor code assignment to user",
+      "global user labor mapping",
+      "global settings labor code setup",
+      "link multiple global users to labor code",
+      "global user labor workflow"
+    ]
+  },
+  {
+    "title": "How to Apply Global Settings to All Active Projects",
+    "url": "https://youtu.be/okfihAFAxAA",
+    "aliases": [
+      "how to apply global settings to all active projects",
+      "how can i apply global settings to all active projects",
+      "how do i apply global settings to all active projects",
+      "apply global settings to all active projects",
+      "global settings for active projects",
+      "apply settings to all projects",
+      "bulk apply global settings",
+      "how to apply global settings for all active projects"
+    ]
+  },
+  {
+    "title": "Global Settings - Bulk Link User and Task",
+    "url": "https://youtu.be/WGHqin8ytb8",
+    "aliases": [
+      "how to bulk link global user and task",
+      "how can i bulk link global user and task",
+      "how do i bulk link global user and task",
+      "global settings user task link",
+      "bulk link global user task",
+      "global user task mapping in bulk",
+      "global task assignment",
+      "bulk task assignment to user",
+      "global user task mapping",
+      "link multiple global users and task",
+      "how to Linking tasks to users in bulk Global Settings",
+      "global user task workflow"
+    ]
+  },
+  {
+    "title": "How to Assign Holidays for Timesheet",
+    "url": "https://youtu.be/9feAIZPdwds",
+    "aliases": [
+      "how to assign holidays for timesheet",
+      "how can i assign holidays for timesheet",
+      "how do i assign holidays for timesheet",
+      "assign holidays for timesheet",
+      "holiday calendar setup for timesheet",
+      "add holidays in timesheet",
+      "timesheet holiday mapping",
+      "how to update holiday for timesheet"
+    ]
+  },
+  {
+    "title": "Create PTO Request 6 Months in Advance",
+    "url": "https://youtu.be/MRy2E0eXxtg",
+    "aliases": [
+      "how to create pto  6 months in advance",
+      "how can i create pto request 6 months in advance",
+      "how do i create pto request 6 months in advance",
+      "create pto request in advance",
+      "create future pto",
+      "create pto for next 6 months",
+      "create timesheet for future pto",
+      "how to create pto",
+      "how can i create pto",
+      "advance pto workflow",
+      "future pto setup"
+    ]
+  },
+  {
+    "title": "Use OT/DT/TT, Bonus and Non-Payable Hours in Timesheet",
+    "url": "https://youtu.be/dfP-AOPSpmU",
+    "aliases": [
+      "how to use overtime in timesheet",
+      "how can i use overtime in timesheet",
+      "how do i use overtime in timesheet",
+      "how to use ot dt tt",
+      "how to add overtime hours",
+      "how to add double time",
+      "how to add triple time",
+      "ot dt tt in timesheet",
+      "how to add supplemental bonus",
+      "how can i add supplemental bonus",
+      "how do i add supplemental bonus",
+      "supplemental bonus in timesheet",
+      "how to add non payable hours",
+      "how to check non payable hours",
+      "non payable hrs for fmla",
+      "non payable hrs for lunch",
+      "how to automatic calculations & validations in Time Tracking",
+      "timesheet payable and non payable hours"
+    ]
+  },
+  {
+    "title": "Understanding User Settings for Timesheet",
+    "url": "https://youtu.be/imz2Y0b0G1Q",
+    "aliases": [
+      "understanding user settings for timesheet",
+      "timesheet user settings",
+      "how to check timesheet user settings",
+      "how can i update timesheet user settings",
+      "how do i configure timesheet user settings",
+      "timesheet restriction settings",
+      "dont allow user to fill timesheet after x hours",
+      "timesheet hour limit setup",
+      "timesheet lock after x hours",
+      "timesheet email notification setup",
+      "email notification for timesheet",
+      "disable billable column",
+      "how to disable billable column",
+      "billable column settings",
+      "timesheet configuration settings",
+      "timesheet admin settings",
+      "timesheet user control settings",
+      "timesheet notification and restriction setup",
+      "timesheet workflow settings",
+      "timesheet global user settings"
+    ]
+  },
+  {
+    "title": "How to Check-In and Check-Out using Mobile App",
+    "url": "https://youtu.be/QBd2_Fo8XGA",
+    "aliases": [
+      "how to check in using mobile app",
+      "how can i check in using mobile app",
+      "how do i check in using mobile app",
+      "how to check out using mobile app",
+      "how can i check out using mobile app",
+      "how do i check out using mobile app",
+      "mobile app check in check out",
+      "how to check in/ check out on mobile App"
+    ]
+  },
+  {
+    "title": "How to Punch In and Punch Out on Mobile App",
+    "url": "https://youtu.be/6oKoIX9kc2c",
+    "aliases": [
+      "how to punch in on mobile app",
+      "how can i punch in on mobile app",
+      "how do i punch in on mobile app",
+      "how to punch out on mobile app",
+      "how can i punch out on mobile app",
+      "how do i punch out on mobile app",
+      "punch in punch out mobile app",
+      "employee punch in punch out",
+      "how to Punch in/ Punch out on mobile App"
+    ]
+  },
+  {
+    "url": "https://youtu.be/UfiJWIkxEak",
+    "title": "Create and Modify Item",
+    "aliases": [
+      "how to create item",
+      "how to modify item",
+      "how to edit item",
+      "create new item",
+      "modify existing item",
+      "edit existing item",
+      "item creation",
+      "item modification",
+      "steps to create item",
+      "steps to modify item",
+      "create and modify item",
+      "item create process",
+      "item edit process",
+      "how can i create item",
+      "how can i modify item",
+      "how do i create item",
+      "how do i edit item",
+      "new item add",
+      "update item details",
+      "change item details",
+      "item update process"
+    ]
+  },
+  {
+    "title": "how to move/copy/delete items",
+    "url": "https://youtu.be/Yp9rPa6YPI0",
+    "aliases": [
+      "how to move items",
+      "how to copy items",
+      "how to delete items",
+      "how to move item",
+      "how to copy item",
+      "how to delete item",
+      "move item",
+      "copy item",
+      "delete item",
+      "item move process",
+      "item copy process",
+      "item delete process",
+      "steps to move item",
+      "steps to copy item",
+      "steps to delete item",
+      "move copy delete item",
+      "move copy delete items",
+      "how can i move item",
+      "how can i copy item",
+      "how can i delete item",
+      "how do i move item",
+      "how do i copy item",
+      "how do i delete item",
+      "duplicate item",
+      "remove item",
+      "relocate item",
+      "copy existing item",
+      "delete existing item",
+      "move existing item",
+      "item duplicate process",
+      "item remove process",
+      "move item from one folder to another",
+      "copy item to another folder",
+      "delete selected item"
+    ]
+  },
+  {
+    "title": "how to modify google doc template",
+    "url": "https://youtu.be/MixCpAAauc4",
+    "aliases": [
+      "how to modify google doc template",
+      "how to how to modify google doc template",
+      "how do i how to modify google doc template"
+    ]
+  },
+  {
+    "title": "how to create new make in item",
+    "url": "https://youtu.be/-D8q3xIAbgo",
+    "aliases": [
+      "How to create make in item",
+      "how to create new make",
+      "how to create make",
+      "create new make",
+      "create make",
+      "new make creation",
+      "make creation process",
+      "steps to create make",
+      "how can i create make",
+      "how do i create make",
+      "add new make",
+      "add make",
+      "new make add",
+      "make add process",
+      "create make entry",
+      "new make entry"
+    ]
+  },
+  {
+    "title": "how to upload documents to items",
+    "url": "https://youtu.be/MeQuLENdpuY",
+    "aliases": [
+      "upload documents in item",
+      "upload documents to item",
+      "upload item documents",
+      "attach document to item",
+      "attach documents to items",
+      "add document to item",
+      "add files to item",
+      "item document upload",
+      "document upload process",
+      "steps to upload documents",
+      "how can i upload documents to item",
+      "how do i attach document to item",
+      "upload pdf to item",
+      "upload attachment to item",
+      "item attachment upload",
+      "link documents to item",
+      "associate documents with item",
+      "item file upload",
+      "item document attachment",
+      "upload supporting documents to item",
+      "document mapping to item",
+      "multiple document upload for item",
+      "upload files for item"
+    ]
+  },
+  {
+    "title": "significance of minimum order quantity in item",
+    "url": "https://youtu.be/Eo7BdRs6X2k",
+    "aliases": [
+      "how to update inventory for items",
+      "significance of maximum order quantity in item",
+      "min order qty",
+      "max order qty",
+      "minimum order quantity",
+      "maximum order quantity",
+      "min max qty",
+      "MOQ meaning",
+      "update min order qty",
+      "update max order qty",
+      "modify min max qty",
+      "edit min max qty",
+      "change min order qty",
+      "change max order qty",
+      "min qty update",
+      "max qty update"
+    ]
+  },
+  {
+    "title": "how to update labor in bulk for items",
+    "url": "https://youtu.be/y-DU65eLUe4",
+    "aliases": [
+      "how to update labor in bulk for items",
+      "how to how to update labor in bulk for items",
+      "how do i how to update labor in bulk for items"
+    ]
+  },
+  {
+    "title": "how to update labor details in item",
+    "url": "https://youtu.be/KyJSKH1iNwU",
+    "aliases": [
+      "how to assign labor for item",
+      "how to update labor in item",
+      "how to update labor for item",
+      "assign labor",
+      "labor assignment",
+      "assign labor to item",
+      "how to add labor",
+      "add labor to item",
+      "labor mapping",
+      "item labor mapping",
+      "how to map labor",
+      "assign item labor",
+      "change labor for item",
+      "link labor to item"
+    ]
+  },
+  {
+    "title": "how to assign preferred vendor to items",
+    "url": "https://youtu.be/yodk829bebo",
+    "aliases": [
+      "how to link preferred vendors to items",
+      "how to assign preferred vendor",
+      "assign preferred vendor",
+      "preferred vendor assignment",
+      "assign vendor to item",
+      "set preferred vendor",
+      "add preferred vendor",
+      "preferred vendor setup",
+      "preferred vendor configuration",
+      "vendor mapping",
+      "item vendor mapping",
+      "how to map vendor",
+      "link vendor to item",
+      "attach vendor to item",
+      "assign supplier",
+      "preferred supplier assignment",
+      "update preferred vendor",
+      "modify preferred vendor",
+      "edit preferred vendor"
+    ]
+  },
+  {
+    "title": "how to search item",
+    "url": "https://youtu.be/LCaPPoIvFVI",
+    "aliases": [
+      "how to search item",
+      "how to how to search item",
+      "how do i how to search item"
+    ]
+  },
+  {
+    "title": "how to search items using advanced search filter",
+    "url": "https://youtu.be/m1kwYaYlW_I",
+    "aliases": [
+      "how to search items using advanced search filter",
+      "how to how to search items using advanced search filter",
+      "how do i how to search items using advanced search filter"
+    ]
+  },
+  {
+    "title": "how to link accessories to an item",
+    "url": "https://youtu.be/FEdO4RNWQQE",
+    "aliases": [
+      "how do i link accessories for item",
+      "how can i link accessories in item",
+      "link accessories in item",
+      "how to link accessories to an item",
+      "how to link accessory to item",
+      "link accessories to item",
+      "link accessory to item",
+      "add accessories to item",
+      "attach accessories to item",
+      "map accessories to item",
+      "accessory linking process",
+      "item accessory mapping",
+      "steps to link accessories",
+      "how can i link accessories",
+      "how do i add accessories to item",
+      "assign accessories to item",
+      "item accessories setup",
+      "item accessories configuration",
+      "accessory mapping",
+      "link accessory items",
+      "accessory item linking"
+    ]
+  },
+  {
+    "title": "how to create sub-assemblies for items",
+    "url": "https://youtu.be/0xEf68OiHBs",
+    "aliases": [
+      "ability to build sub assembly",
+      "how to build sub asemblly",
+      "create sub assembly",
+      "create sub assemblies",
+      "create sub assembly for item",
+      "create sub assemblies for items",
+      "how to add sub assembly",
+      "how to add sub assemblies",
+      "sub assembly creation",
+      "sub assembly process",
+      "steps to create sub assembly",
+      "item sub assembly",
+      "item sub assemblies",
+      "how can i create sub assembly",
+      "how do i create sub assembly"
+    ]
+  },
+  {
+    "title": "how to create / modify sub assembly using item import",
+    "url": "https://youtu.be/LiFsQ5R-gjM",
+    "aliases": [
+      "how to create sub assembly using item import",
+      "how to modify sub assembly using item import",
+      "create sub assembly using import",
+      "modify sub assembly using import",
+      "sub assembly import process",
+      "item import for sub assembly",
+      "import sub assembly",
+      "sub assembly bulk import",
+      "create sub assembly through import",
+      "update sub assembly using import",
+      "edit sub assembly using import",
+      "sub assembly excel import",
+      "import item sub assembly",
+      "how can i import sub assembly",
+      "how do i create sub assembly by import",
+      "how do i modify sub assembly by import",
+      "sub assembly upload process",
+      "sub assembly data import",
+      "bulk create sub assembly",
+      "bulk update sub assembly",
+      "sub assembly import setup",
+      "sub assembly import configuration",
+      "item import sub assembly mapping",
+      "sub assembly create using excel",
+      "sub assembly modify using excel"
+    ]
+  },
+  {
+    "title": "how to mark preferred items",
+    "url": "https://youtu.be/8pamI6s1rxA",
+    "aliases": [
+      "how to mark preferred items",
+      "how to how to mark preferred items",
+      "how do i how to mark preferred items"
+    ]
+  },
+  {
+    "title": "what is the color code for quoteplan created item",
+    "url": "https://youtu.be/n75KFW2zlzw",
+    "aliases": [
+      "how to understand the item color coding",
+      "color coding of user created item",
+      "what is the color code for quoteplan manageditem",
+      "what is the color code for preferred item",
+      "what is the color for end of life item",
+      "how to check color coding in item",
+      "understanding item colors",
+      "how to change prefered item"
+    ]
+  },
+  {
+    "title": "how to create dummy item",
+    "url": "https://youtu.be/0BnH1s9NNO8",
+    "aliases": [
+      "how dummy item works",
+      "explain dummy item",
+      "create dummy item",
+      "dummy item creation",
+      "add dummy item",
+      "new dummy item",
+      "dummy item setup"
+    ]
+  },
+  {
+    "title": "how to updated prices using discount code",
+    "url": "https://youtu.be/U0Wptfi-lM4",
+    "aliases": [
+      "how to update prices using discount code",
+      "how to modify prices using discount code",
+      "how to change prices using discount code",
+      "update prices using discount code",
+      "discount code price update",
+      "update item price using discount code",
+      "apply discount code",
+      "pricing update using discount code",
+      "modify prices using discount code",
+      "change prices using discount code",
+      "discount code pricing",
+      "bulk price update using discount code",
+      "update discounted prices",
+      "how to apply discount code",
+      "edit prices using discount code",
+      "item pricing using discount code",
+      "update rates using discount code",
+      "discount code price modification",
+      "discount code update process"
+    ]
+  },
+  {
+    "title": "how to category management in Item Master",
+    "url": "https://youtu.be/wCKxp7HdRd8",
+    "aliases": [
+      "how to create category",
+      "how to modify category",
+      "how to delete category"
+    ]
+  },
+  {
+    "title": "how to move entire folder in item",
+    "url": "https://youtu.be/Nu_3B4gYwOk",
+    "aliases": [
+      "how to move item folder",
+      "how to move entire folder",
+      "how to move folder",
+      "move folder",
+      "move complete folder",
+      "move whole folder",
+      "move entire directory",
+      "folder move process",
+      "steps to move folder",
+      "how can i move folder",
+      "how do i move folder",
+      "move existing folder",
+      "relocate folder",
+      "transfer folder",
+      "shift folder",
+      "move folder to another location",
+      "move folder from one location to another",
+      "move folder to another parent folder",
+      "change folder location",
+      "folder relocation process",
+      "move full folder structure"
+    ]
+  },
+  {
+    "title": "how to delete duplicate items in QuotePlan",
+    "url": "https://youtu.be/iD0Ky3fxzJk",
+    "aliases": [
+      "how to delete duplicate items",
+      "can we delete duplicate items",
+      "delete duplicate items",
+      "remove duplicate items",
+      "duplicate item deletion",
+      "delete duplicated items",
+      "remove duplicated items",
+      "find and delete duplicate items",
+      "bulk delete duplicate items",
+      "duplicate items cleanup",
+      "delete repeated items",
+      "remove repeated items",
+      "duplicate item removal",
+      "clean duplicate items",
+      "item duplicate cleanup",
+      "delete extra duplicate items",
+      "manage duplicate items",
+      "duplicate records deletion",
+      "how to remove duplicate item entries",
+      "duplicate item management",
+      "delete duplicate item data"
+    ]
+  },
+  {
+    "title": "how to Create Sales Order Report",
+    "url": "https://youtu.be/V4tojS08V4A",
+    "aliases": [
+      "how to Create Sales Order Report",
+      "how to how to create sales order report",
+      "how do i how to create sales order report"
+    ]
+  },
+  {
+    "title": "how to Viewing Project Report vs manufacture",
+    "url": "https://youtu.be/Az8TLXx3tmc",
+    "aliases": [
+      "how to Viewing Project Report vs manufacture",
+      "how to how to viewing project report vs manufacture",
+      "how do i how to viewing project report vs manufacture"
+    ]
+  },
+  {
+    "title": "How to Update Discounted Price, List Price and Sell Price in Item",
+    "url": "https://youtu.be/cte-llOLiag",
+    "aliases": [
+      "how to update list price in item",
+      "how to update list price",
+      "how to update discounted price",
+      "how to update sell price in item",
+      "how to update sell price",
+      "update discounted price",
+      "update list price",
+      "update sell price",
+      "how to update item price",
+      "modify item price",
+      "edit item pricing",
+      "change discounted price",
+      "change list price",
+      "change sell price",
+      "item price update",
+      "update pricing for item",
+      "discount price update",
+      "list price update",
+      "sell price update",
+      "how to modify pricing",
+      "how to edit sell price",
+      "update item cost"
+    ]
+  },
+  {
+    "title": "how to import items using csv file",
+    "url": "https://youtu.be/tw2KZfi73Zw",
+    "aliases": [
+      "how to import items",
+      "import items",
+      "item import",
+      "bulk item import",
+      "upload items",
+      "item upload process",
+      "import item data",
+      "excel item import",
+      "csv item import",
+      "bulk upload items",
+      "import new items",
+      "add items using import",
+      "mass item import",
+      "how to upload item list",
+      "import items from excel",
+      "import items from csv",
+      "item import process"
+    ]
+  },
+  {
+    "title": "how to check items history",
+    "url": "https://youtu.be/652eCXu-uGA",
+    "aliases": [
+      "how to check inward outward in items",
+      "how to check items history for item",
+      "how to check item history modulewise",
+      "how to check project activity in items",
+      "how to check item history 360 degree",
+      "item history",
+      "check item history",
+      "view item history",
+      "item history details",
+      "item stock history",
+      "item activity history",
+      "item transaction history",
+      "info tab",
+      "item stock tab",
+      "item history tab",
+      "item history modulewise",
+      "projects activity tab",
+      "inward outward tab",
+      "check inward outward",
+      "view stock details",
+      "view project activity",
+      "modulewise item history",
+      "item tracking",
+      "item audit history"
+    ]
+  },
+  {
+    "title": "how to import file in supplier SPA",
+    "url": "https://youtu.be/hpkHsOqiCXk",
+    "aliases": [
+      "Update supplier SPA by file import",
+      "supplier SPA import",
+      "SPA file import",
+      "update SPA using import",
+      "supplier SPA update",
+      "bulk update supplier SPA",
+      "import supplier SPA",
+      "upload supplier SPA file",
+      "supplier pricing import",
+      "supplier SPA upload",
+      "SPA bulk upload",
+      "modify supplier SPA using import",
+      "supplier SPA excel import",
+      "supplier SPA csv import",
+      "pricing update by import",
+      "supplier SPA import process"
+    ]
+  },
+  {
+    "title": "modify PO from MM",
+    "url": "https://youtu.be/glmepao0eH4",
+    "aliases": [
+      "modify po from MM",
+      "how to modify PO from MM",
+      "how can i modify PO from MM",
+      "how do i modify PO from MM",
+      "modify purchase order from MM",
+      "how to modify purchase order from MM",
+      "edit PO from MM view",
+      "update PO from MM",
+      "modify PO from MM view",
+      "modify PO from material management"
+    ]
+  },
+  {
+    "title": "how to manage SPA by catlog number",
+    "url": "https://youtu.be/NhcTHy8bgHw",
+    "aliases": [
+      "Customer SPA by catalog no.",
+      "managing customer SPA by catalog no",
+      "customer SPA by catalog number",
+      "manage customer spa",
+      "customer SPA management",
+      "catalog no SPA",
+      "catalog number SPA",
+      "customer pricing by catalog no",
+      "manage SPA using catalog no",
+      "customer SPA update",
+      "customer SPA import",
+      "catalog based SPA",
+      "catalog no pricing",
+      "SPA mapping by catalog no",
+      "customer SPA process",
+      "customer SPA by item catalog"
+    ]
+  },
+  {
+    "title": "how to modify make for all user created items",
+    "url": "https://youtu.be/-2wa6Xc9hCg",
+    "aliases": [
+      "how to modify make for user created items",
+      "modify make for user created items",
+      "how to modify make for all user created items",
+      "update make for user created items"
+    ]
+  },
+  {
+    "title": "how to view current stock report",
+    "url": "https://youtu.be/TKUccZ-P5WA",
+    "aliases": [
+      "Explain Current Stock Report",
+      "Explain All the Coloums in Current Stock Report",
+      "How to Search with Item Id, Category, Catalog Number, Description,Make in Current Stock Report",
+      "How to Export Current Stock Report",
+      "How to Navigate in Current Stock Report"
+    ]
+  },
+  {
+    "title": "how to view stock on previous date report",
+    "url": "https://youtu.be/KpVNgTqEPnU",
+    "aliases": [
+      "Explain View Stock on previous date",
+      "Explain All the Coloums in View Stock on previous date",
+      "How to Search with Item Id, Category, Catalog Number, Description,Make in View Stock on previous date",
+      "How to Export View Stock on previous date",
+      "How to Navigate in View Stock on previous date"
+    ]
+  },
+  {
+    "title": "how to view stock by project report",
+    "url": "https://youtu.be/4SXzHNerX18",
+    "aliases": [
+      "Explain view stock by project report",
+      "Explain All the Coloums in view stock by project report",
+      "How to Search with Item Id, Category, Catalog Number, Description,Make in view stock by project report",
+      "How to Export view stock by project report",
+      "How to Navigate in view stock by project report",
+      "How to check Bill of Material in view stock by project report",
+      "How Total discounted Price is calculated in stock by project report"
+    ]
+  },
+  {
+    "title": "how to View Sales Order Report",
+    "url": "https://youtu.be/V4tojS08V4A",
+    "aliases": [
+      "Explain View Sales Order Report",
+      "Explain All the Coloums in View Sales Order Report",
+      "How to Search with Sales Order No, Sales Order Date, Project Number, Project Name, Customer Name in view Sales Order Report",
+      "How to Export view Sales Order Report",
+      "How to Navigate in view Sales Order Report"
+    ]
+  },
+  {
+    "title": "how to explore the Project 360° view",
+    "url": "https://youtu.be/BL3ptaGEh1A",
+    "aliases": [
+      "What is the Project 360 Degree tab",
+      "What is the purpose of the Project 360 Degree tab",
+      "What information is available in the Project 360 Degree view",
+      "How does the Project 360 Degree tab help users",
+      "Why is it called the Project 360 Degree tab",
+      "What can I track in the Project 360 Degree tab",
+      "How are project items linked to other modules",
+      "What are the four tabs available in Project 360 Degree",
+      "What is the purpose of each tab in Project 360 Degree",
+      "Which tab should be used to track project transactions",
+      "Which tab should be used to track item-level activities",
+      "Can I view both detailed and summarized item information in Project 360 Degree",
+      "How do Project Activity and Item Activity tabs complement each other",
+      "How do these four tabs help in project monitoring and analysis",
+      "How can I view the complete history of a project",
+      "How does the Project Activity tab help track project changes over time",
+      "What information is displayed in the Project Activity tab",
+      "What do the Type, ID, Date, Number, and Supplier columns represent",
+      "How do Type, ID, Date, Number, and Supplier columns help track the project history in project activity tab",
+      "How can I determine the type of entry from the activity record",
+      "Is the correct module opened when an entry is clicked",
+      "What is the purpose of the Project Activity Module-wise tab",
+      "What information is available in the SO tab",
+      "What information is available in the PR tab",
+      "What data does the PR tab display in Project Activity Module-wise",
+      "What details are displayed in the PO tab",
+      "What data does the GRN tab display in Project Activity Module-wise",
+      "What data does the MR tab display in Project Activity Module-wise",
+      "What data does the DC tab display in Project Activity Module-wise",
+      "What data does the Invoice tab display in Project Activity Module-wise",
+      "How do Type, ID, Date, Number, and Supplier columns help track the project history in project activity modulewise tab",
+      "What is the purpose of the Item Activity Details tab",
+      "Which modules are linked to items in Item Activity Details",
+      "What is the purpose of the Item Activity Summary tab",
+      "What information is displayed in the Item Activity Summary tab",
+      "How can I monitor item movement using the Item Activity Summary",
+      "How do I export the Item Activity Summary report",
+      "Does the export include all columns displayed in the Item Activity Summary tab",
+      "How do I export the Item Activity details report"
+    ]
+  },
+  {
+    "title": "how to track project activities, write notes, assign champion",
+    "url": "https://youtu.be/6mI0hrlXKK4",
+    "aliases": [
+      "What is the purpose of the Activities Tab in a project",
+      "What is Log Activity in the Activities Tab",
+      "What details are displayed when a log activity is expanded",
+      "What is Call Log Activity",
+      "Why is a call log activity created",
+      "What details are displayed when a Call Activity is selected",
+      "What is email Log Activity",
+      "What details are displayed when a email Activity is selected",
+      "What is followup Log Activity",
+      "What details are displayed when a followup Activity is selected",
+      "Who is assigned as the champion for this activity",
+      "Can multiple champions be assigned to a call activity",
+      "How is a champion selected",
+      "Can the champion be changed after the activity is created",
+      "What happens when a Champion is selected and the activity status is Pending",
+      "What happens when a Champion is selected and the activity status is in-progress",
+      "When an Email Log Activity is selected, should an email be triggered to the Champion",
+      "How can I create a follow-up activity",
+      "What is the purpose of the Notes Tab",
+      "How can I add a note",
+      "Can the Notes Tab be used to record Minutes of Meeting",
+      "How can a user add a sub note to an note",
+      "What is the process to remove an existing note or sub note",
+      "How can I send a note via email"
+    ]
+  },
+  {
+    "title": "how to project P&L",
+    "url": "https://youtu.be/7kiKBQ__YUc",
+    "aliases": [
+      "What is quoted phase",
+      "What does quoted phase mean",
+      "What is the role of quotation in project lifecycle",
+      "How is the Material Quoted Value calculated",
+      "How is the Quoted Labor Value calculated",
+      "What factors contribute to the Quoted Labor Value",
+      "Is the Quoted Labor Value calculated from estimated labor hours and rates",
+      "What is the current phase of the Project P&L",
+      "Can you tell me the current Project P&L phase",
+      "Where are the current values fetched from",
+      "What are Budget Values in Project P&L",
+      "What is the purpose of Budget Values",
+      "How can I update Budget Values",
+      "Are Current Values in Project P&L automatically updated when the BOM is saved",
+      "When a BOM is created or updated, are the Current Values refreshed in Project P&L",
+      "How do I enter the Material Budget Value",
+      "How can I verify that the Material Budget Value has been saved successfully",
+      "How do I enter the Labor Budget Value",
+      "How can a user update the Labor Budget Value",
+      "How do I enter the expense Budget Value?",
+      "How are Budget Total Values calculated",
+      "What components are included in the Budget Total Value",
+      "Which fields contribute to the Budget Total Value",
+      "What factors contribute to the Quoted Expense Value in Project P&L",
+      "How is the Quoted Expense Value calculated",
+      "How is the Quoted Total cost calculated?",
+      "How are Actual Labor Hours calculated",
+      "How is the Actual Material Value calculated in project p&L",
+      "How is the Actual Expense Value calculated in project p&L",
+      "How is the Actual Expense Value calculated",
+      "What is the formula for calculating the Actual Expense Value"
+    ]
+  },
+  {
+    "title": "how to create sales order(SO)",
+    "url": "https://youtu.be/ow7s-2l2KO0",
+    "aliases": [
+      "How do I create a Sales Order",
+      "What are the steps to create a sales order",
+      "How can I generate a new SO in the system",
+      "How do I raise a sales order for a customer",
+      "What is the process for SO creation",
+      "How can I add a new sales order entry",
+      "How do I prepare a customer sales order",
+      "Can I create a sales order from a quotation",
+      "How do I convert a quote into a sales order",
+      "How can I create an SO from a lead or opportunity",
+      "What details are required to create a sales order",
+      "How do I enter items into a sales order",
+      "What is the procedure to create an order confirmation",
+      "How can I create a sales transaction order",
+      "How do I process a customer purchase request into an SO",
+      "How can I create multiple items in a sales order",
+      "How do I create a draft sales order",
+      "How can I edit and submit a sales order",
+      "How do I create an SO with delivery details",
+      "Can I create a sales order using existing customer data",
+      "How do I generate an order for billing and shipment",
+      "What are the steps to place a customer order in ERP"
+    ]
+  },
+  {
+    "title": "how to create a normal invoice",
+    "url": "https://youtu.be/oedI9Jgl54A",
+    "aliases": [
+      "How do I create a standard invoice",
+      "What is the process to create an invoice",
+      "How to process invoice creation",
+      "What steps are required to generate an invoice",
+      "What are the steps to create an invoice",
+      "How can I prepare a standard billing document",
+      "What is the process to download an invoice",
+      "What is an invoice",
+      "How can I export an invoice as PDF",
+      "How do I send an invoice to a client",
+      "How can I share an invoice with a customer",
+      "How do I attach and send invoice through email",
+      "How do I notify client after invoice generation",
+      "How is invoice communicated to customer after creation",
+      "What is an Invoice in Quoteplan",
+      "How do I create an invoice in Quoteplan",
+      "Can I send invoices directly to customers from Quoteplan",
+      "What is the difference between a General Invoice and a Field Invoice",
+      "How do I create a new invoice",
+      "How do I add serial numbers in the invoice",
+      "How do I email an invoice to a customer",
+      "What is the complete invoice creation process in Quoteplan",
+      "How does Quoteplan track shipment details",
+      "How do I create an invoice from a Sales Order"
+    ]
+  },
+  {
+    "title": "how to Creating packing slip",
+    "url": "https://youtu.be/10FLYHkjgZ8",
+    "aliases": [
+      "What are the steps to create a packing slip",
+      "What is the procedure to create a packing slip",
+      "How do I generate a packing slip from a sales order",
+      "What are the steps to generate shipment packing slips",
+      "How can I prepare packing details for delivery",
+      "What is the process to generate a dispatch packing slip",
+      "How do I create a package slip for an invoice/order",
+      "How can users create packing slips in the quoteplan",
+      "What is the workflow for creating a packing slip",
+      "How is packing slip prepared in QuotePlan module",
+      "How do I download packing slip from the system",
+      "How can I download a packing slip as PDF",
+      "What is a Packing Slip in Quoteplan",
+      "How do I create a Packing Slip in Quoteplan",
+      "What is the difference between a Packing Slip and an Invoice",
+      "How do I export a Packing Slip",
+      "What is the workflow for generating a Packing Slip",
+      "How do I generate a Packing Slip for a specific Invoice"
+    ]
+  },
+  {
+    "title": "how to Linking a Sales Order to an Invoice",
+    "url": "https://youtu.be/N5o3u4xGyBs",
+    "aliases": [
+      "What is the process for connecting a sales order with an invoice",
+      "How do I connect a customer order to billing",
+      "What is the procedure to convert a sales order into an invoice",
+      "What are the steps to bill a sales order",
+      "How do I process invoicing for a sales order",
+      "Where can I link a sales order while creating an invoice"
+    ]
+  },
+  {
+    "title": "how to Creating a Credit Memo",
+    "url": "https://youtu.be/LVHVgkGXImo",
+    "aliases": [
+      "How do I create a credit memo",
+      "What is the process to create a credit memo",
+      "How can I generate a credit memo",
+      "How do I make a credit memo",
+      "What are the steps to create a credit memo",
+      "How to prepare a credit memo",
+      "How do I issue a credit memo",
+      "How can I create a customer credit memo",
+      "What is the procedure for credit memo creation?",
+      "How to generate a refund memo",
+      "How do I create a credit note",
+      "What is the way to add a credit memo",
+      "How can I process a credit memo",
+      "How to create a return credit memo",
+      "Can you explain credit memo creation",
+      "How do I generate a credit adjustment memo",
+      "What steps are required to issue a credit memo",
+      "How to create a memo for customer refund or adjustment",
+      "How do I enter a credit memo in the system",
+      "How do I download a credit memo as PDF",
+      "How do I download a credit memo as HTML",
+      "How can I share an credit memo with a customer",
+      "How is the credit memo invoice number format used in the system"
+    ]
+  },
+  {
+    "title": "how to Creating a Field Invoice:",
+    "url": "https://youtu.be/j_x_EcYrOvw",
+    "aliases": [
+      "What is the process to create a field invoice",
+      "How do I make a field service invoice",
+      "What are the steps to create a field invoice?",
+      "Which fields are required in a field invoice format",
+      "How is an invoice format structured with different fields and sections",
+      "What happens when we select Field Invoice in invoice format",
+      "Which tabs are displayed after selecting Field Invoice",
+      "What are the steps to add a Timesheet in Field Invoice",
+      "How does an item get auto-populated in the invoice item tab after clicking Add to Invoice",
+      "What happens to item details when we click Add to Invoice",
+      "What is the source of item quantity in Field Invoice",
+      "How is item quantity determined in Field Invoice",
+      "How does unit price come in Field Invoice",
+      "How is the total value calculated in the invoice item tab",
+      "What is the calculation process for total value in invoice items",
+      "What are the two options available under the Invoice Action button",
+      "How do I download a field invoice as PDF",
+      "How do I download a field invoice as HTML"
+    ]
+  },
+  {
+    "title": "how to create an account receivable (AR)",
+    "url": "https://youtu.be/BHVdzfVJVvE",
+    "aliases": [
+      "How to create an A/R",
+      "How do I create an Accounts Receivable entry",
+      "What is the process to create an AR record",
+      "How can I generate an Accounts Receivable transaction",
+      "How do I make an AR invoice",
+      "What are the steps to create an Accounts Receivable?",
+      "How to add a new AR entry",
+      "How do I create a customer receivable",
+      "What is the procedure for AR creation?",
+      "How can I raise an Accounts Receivable invoice",
+      "How do I enter an AR transaction in the system",
+      "How to generate an AR document",
+      "How do I record an amount receivable from a customer",
+      "How can I create a receivable account entry",
+      "What is the way to process an AR invoice",
+      "How to create a customer billing receivable",
+      "Can you explain Accounts Receivable creation",
+      "How do I issue an AR invoice",
+      "What steps are required to generate an AR entry",
+      "How to create a receivable transaction",
+      "How do I set up an Accounts Receivable record",
+      "What are the steps to export AR in HTML format?",
+      "What are the steps to export AR in PDF format"
+    ]
+  },
+  {
+    "title": "how to Create voucher",
+    "url": "https://youtu.be/EjyG0hSQ_UQ",
+    "aliases": [
+      "How do I create a voucher",
+      "How can I generate a new voucher",
+      "How do I add a voucher entry in the system",
+      "What is the process for voucher creation",
+      "How can I make a payment voucher",
+      "How do I create a receipt voucher",
+      "How can I generate a journal voucher",
+      "What details are required to create a voucher",
+      "Can I create a voucher from an invoice",
+      "How do I record a transaction using a voucher",
+      "How can I create a cash voucher",
+      "How do I make a bank voucher entry",
+      "How do I create a debit voucher",
+      "How do I generate a transaction voucher",
+      "Does the system allow voucher creation for POs marked as Complete or Partially Received",
+      "Which PO statuses can be selected when creating a voucher: Complete or Partially Received",
+      "Does the voucher record show the latest modified user and modification date/time after save",
+      "How can I export a voucher as HTML",
+      "How can I export a voucher as PDF"
+    ]
+  },
+  {
+    "title": "How to Create Lead",
+    "url": "https://youtu.be/NWdPEs8nsRM",
+    "aliases": [
+      "How do I create a lead",
+      "What is the process to create a lead",
+      "Steps to create a lead",
+      "How to add a new lead",
+      "How can a user create a lead",
+      "How do I add a lead in the system",
+      "What are the steps for lead creation",
+      "How can I generate a lead",
+      "Guide to creating a lead",
+      "Procedure to create a lead",
+      "Create Lead",
+      "Lead Creation Process",
+      "Add New Lead",
+      "Explain the lead creation process",
+      "How to enter lead details in CRM",
+      "What is a lead",
+      "What access rights are needed to activate the Lead module",
+      "What does Lead Status indicate",
+      "What is Lead Source",
+      "How can I track activities related to a lead",
+      "what is activity tab in lead",
+      "How can I view Call, Email, and Follow-up activities for a lead",
+      "What are the steps to log a call against a lead",
+      "How do I create an Email activity for a lead",
+      "How do I create a Follow-up activity for a lead"
+    ]
+  },
+  {
+    "title": "how to convert lead",
+    "url": "https://youtu.be/NrYWMBTc1cs",
+    "aliases": [
+      "Lead Conversion",
+      "Convert a Prospect",
+      "Change Lead to Opportunity",
+      "Qualify the Lead",
+      "Turn Lead into Customer",
+      "Promote Lead to Opportunity",
+      "Lead Qualification Process",
+      "Accept Lead",
+      "Lead to Deal Conversion",
+      "Convert to Account",
+      "Once a lead is converted to a business entity, can it be converted back to a lead",
+      "How can I check whether a lead has been converted to a Business Entity"
+    ]
+  },
+  {
+    "title": "how to create and deleting a project",
+    "url": "https://youtu.be/mVJST46dw84",
+    "aliases": [
+      "how to create a project",
+      "how to deleting a project",
+      "How do I generate a new project entry",
+      "Can I restore a deleted project",
+      "What permissions are required to delete a project",
+      "Can I delete a project linked with transactions",
+      "What is the purpose of the Due Date field in a project",
+      "What does the Date Modified field represent in a project",
+      "What is the maximum file size allowed for project attachments",
+      "How do I attach a file to a project",
+      "How can I access project details"
+    ]
+  },
+  {
+    "title": "how to explore the Project P&L feature - Actual values",
+    "url": "https://youtu.be/KCPRPJCFSpo",
+    "aliases": [
+      "How is actual project cost calculated",
+      "How can I determine total project cost",
+      "How are Actual Values calculated in Project P&L",
+      "How do I calculate project cost",
+      "What is the formula for project cost calculation",
+      "What is the process to generate a project bill",
+      "What factors are included in project cost",
+      "How do I calculate bill value",
+      "How do I calculate cost value",
+      "What is the formula for cost value calculation",
+      "How can I calculate total project cost value",
+      "What is included in cost value calculation",
+      "How does the system calculate material cost value",
+      "How is the Actual material Value calculated",
+      "How is the Actual Labor hrs calculated",
+      "How is the Actual Total Value calculated"
+    ]
+  },
+  {
+    "title": "how to copying items from old project BOM to the current project BOM",
+    "url": "https://youtu.be/j7ciVgLIl5M",
+    "aliases": [
+      "What is the Copy From BOM feature in Quoteplan",
+      "Can I copy items from one project BOM to another project BOM",
+      "Where can I find the Copy From BOM option",
+      "Can I copy items into an existing BOM",
+      "Can I copy items between different projects",
+      "Can I copy items from completed projects",
+      "Can I copy items from active projects",
+      "How do I copy all items from a specific folder",
+      "How can I reuse items from a previous project",
+      "How do I copy items from an old project BOM",
+      "Can I copy items from multiple projects into one BOM",
+      "Can I drag and drop BOM items from one project to another",
+      "What permissions are required to use Copy From BOM"
+    ]
+  },
+  {
+    "title": "How to create Spreadsheet BOM",
+    "url": "https://youtu.be/IAdJ1Y7hhww",
+    "aliases": [
+      "What is a Bill of Material (BOM) in Quoteplan",
+      "What are the different BOM views available in Quoteplan",
+      "What is the difference between Spreadsheet View and Folder View BOM",
+      "How do I add items to a BOM",
+      "Can I drag and drop items from Item Master to BOM",
+      "How do I create a BOM using a Master Template",
+      "Explain the complete BOM creation process in Spreadsheet View",
+      "Why do formulas disappear in newly inserted rows",
+      "What does Overwrite Existing Row in Spreadsheet BOM During Item Drag Drop mean",
+      "How do I disable row overwriting"
+    ]
+  },
+  {
+    "title": "how to import BOM in folder based BOM",
+    "url": "https://youtu.be/SRe-BPNDGY4",
+    "aliases": [
+      "How to import a BOM into QuotePlan",
+      "Which file formats are supported for BOM import",
+      "Can I import a BOM from Excel",
+      "Can I import a BOM from a CSV file",
+      "What is the required BOM import file format",
+      "From which row does the BOM import start",
+      "Which fields are mandatory during BOM import",
+      "How does column mapping work during BOM import",
+      "Can I create new items during BOM import",
+      "What happens if duplicate items exist in the BOM",
+      "Does BOM import create a new revision automatically"
+    ]
+  },
+  {
+    "title": "how to BOM Revision Control",
+    "url": "https://youtu.be/BgJh9og1QKY",
+    "aliases": [
+      "What is BOM Revision Comparison in Quoteplan",
+      "What changes can be tracked through revision comparison",
+      "Can I compare multiple revisions of the same BOM",
+      "How do I open the Revision Comparison screen",
+      "What permissions are required to view revision comparisons",
+      "Can I see the old and new quantity values in BOM comparison",
+      "How many revisions can be compared",
+      "Can I export the revision comparison report",
+      "How can I verify quantity changes before procurement",
+      "What does the red color mean in revision comparison"
+    ]
+  },
+  {
+    "title": "how to lock BOM Revisions",
+    "url": "https://youtu.be/f859EMTAKPw",
+    "aliases": [
+      "What is a BOM revision in Quoteplan",
+      "Why should I lock a BOM revision",
+      "What changes are tracked in BOM revisions",
+      "Can I maintain multiple versions of the same BOM",
+      "How do I lock a revision in a BOM",
+      "Where can I find the Lock Revision option",
+      "How can I view all BOM revisions",
+      "How can I open an older BOM revision",
+      "Can I restore Revision 1 after creating Revision 3",
+      "Does opening an older revision affect the latest revision",
+      "What permissions are required to lock BOM revisions",
+      "How can I track quantity changes in BOM"
+    ]
+  },
+  {
+    "title": "Map projetct variable in bom",
+    "url": "https://youtu.be/xe3Iq5BGXUc",
+    "aliases": [
+      "What are project variables in QuotePlan",
+      "Why do we need to map project variables in BOM",
+      "Who can modify mapped project variables",
+      "Why am I getting an error while mapping a variable",
+      "How can I remove a mapped project variable",
+      "Can I reset all project variable mappings",
+      "Can project variables be used in Google Doc generation",
+      "What are the best practices for mapping project variables in BOM",
+      "Can project variables help standardize BOM templates"
+    ]
+  },
+  {
+    "title": "how to sync item attributes into BOM Folder Sync",
+    "url": "https://youtu.be/AdJrMAv8EoY",
+    "aliases": [
+      "What is the purpose of the Sync Discounted Price and Labor Units feature",
+      "Why should I synchronize BOM items with the Item Master",
+      "Which values are updated during synchronization",
+      "Does synchronization affect all items in the BOM",
+      "Where is the Sync Attributes option located",
+      "Can I use this feature in both folder-based and spreadsheet BOMs",
+      "How do I select items for synchronization",
+      "Which fields are updated after synchronization",
+      "Will the BOM values be overwritten",
+      "How do I sync discounted prices from Item Master to BOM"
+    ]
+  },
+  {
+    "title": "how to sync item attributes into BOM Spreadsheet Sync",
+    "url": "https://youtu.be/iW5aDpbyhwk",
+    "aliases": [
+      "What is the Sync item attribute Feature in Spreadsheet BOM",
+      "Which BOM fields can be synchronized from the Item Master",
+      "Does synchronization update all BOM items automatically?",
+      "Can I sync only selected items?",
+      "Is Item ID mandatory for synchronization",
+      "Can synchronization work using only Catalog Number",
+      "How do I access the Sync menu",
+      "How do I sync discounted prices in Spreadsheet BOM",
+      "Can I sync only selected item",
+      "How do I insert checkboxes for selected item synchronization",
+      "What is the difference between Sync Price and Sync Discounted Price"
+    ]
+  },
+  {
+    "title": "how to sync item attributes into BOM Catalog Sync (Spreadsheet only)",
+    "url": "https://youtu.be/XrXqse2k57g",
+    "aliases": [
+      "What is the 'Sync Item Data by Catalog Number' feature",
+      "Why should I use catalog number-based synchronization",
+      "What information can be synchronized using a catalog number",
+      "When should I use this feature instead of Item ID-based sync",
+      "Is the Catalog Number mandatory",
+      "Can catalog numbers contain special characters",
+      "What happens if the catalog number is incomplete",
+      "What happens if the catalog number is incorrect",
+      "What happens if multiple items have the same catalog number",
+      "Where is the Sync Item Data by Catalog Number option located",
+      "What is the difference between Sync Data by Catalog Number and Sync Item Description",
+      "How do I sync BOM data using catalog numbers",
+      "Why are some catalog numbers ignored during synchronization",
+      "How do I use checkboxes for selected item synchronization"
+    ]
+  },
+  {
+    "title": "how to generate custom offer letter / quotation",
+    "url": "https://youtu.be/sseyv1spBgc",
+    "aliases": [
+      "how to generate custom offer letter / quotation",
+      "how to how to generate custom offer letter / quotation",
+      "how do i how to generate custom offer letter / quotation"
+    ]
+  },
+  {
+    "title": "How Net Qty column works in spreadsheet based BOM",
+    "url": "https://youtu.be/UP8UIjjd0UA",
+    "aliases": [
+      "What is the Net Quantity column in Spreadsheet BOM",
+      "How is Net Quantity calculated in QuotePlan",
+      "What is the difference between Quantity and Net Quantity",
+      "How is Net Quantity calculated for child items",
+      "What formula is used to derive Net Quantity",
+      "Where can I view Net Quantity in Material Management",
+      "How does Net Quantity impact Project P&L",
+      "Can Net Quantity help in procurement planning",
+      "Explain Net Quantity with an example"
+    ]
+  },
+  {
+    "title": "how to BOM vs Inventory",
+    "url": "https://youtu.be/n9GxfDHnehg",
+    "aliases": [
+      "What is the BOM vs Inventory feature in Quoteplan",
+      "What is the difference between Bill of Material (BOM) and Inventory",
+      "What are the benefits of using BOM vs Inventory feature",
+      "How do I open the BOM vs Inventory screen",
+      "How can I check stock availability for BOM items",
+      "Can I see inventory levels directly from the BOM",
+      "Can BOM vs Inventory help in procurement planning",
+      "How do I compare my BOM with current inventory",
+      "Can I export the BOM vs Inventory report",
+      "How can I identify procurement requirements from a BOM",
+      "How can I identify inventory shortages before production starts"
+    ]
+  },
+  {
+    "title": "how to compare BOM disc price and Item master disc price",
+    "url": "https://youtu.be/B4Rrsbq8_lU",
+    "aliases": [
+      "What is the purpose of comparing BOM discounted prices with Item Master discounted prices",
+      "Why would BOM prices differ from Item Master prices",
+      "How do I compare BOM discounted prices with Item Master prices",
+      "Can I compare prices across multiple BOM revisions",
+      "What is the best practice for maintaining BOM and Item Master pricing consistency",
+      "Which export format should I use for price comparison",
+      "Can I update Item Master prices based on BOM prices",
+      "What is the difference between BOM discounted price and Item Master discounted price"
+    ]
+  },
+  {
+    "title": "how to generating offer letter in g-doc in the new BOM interface",
+    "url": "https://youtu.be/gbMChXxKFz8",
+    "aliases": [
+      "How do I generate an offer letter in QuotePlan",
+      "What is the Google Doc Offer Letter",
+      "Where can I find the Offer Letter option in QuotePlan",
+      "What permissions are required to generate an offer letter",
+      "Can I generate an offer letter from the new Spreadsheet BOM interface",
+      "What is the Google Doc template used for",
+      "Can I customize the offer letter template",
+      "How do BOM variables work in Google Docs",
+      "What variables are available in the template",
+      "Can I modify the template before generating the output",
+      "How do I generate the final offer letter",
+      "Why can't I generate Google Doc output",
+      "Can I create different offer letter templates for different customers",
+      "Show me the offer letter template.",
+      "Email the offer letter to the customer",
+      "Show all variables available in the Google Doc template."
+    ]
+  },
+  {
+    "title": "Replace AS SOLD BOM with current BOM values",
+    "url": "https://youtu.be/bIVi092Wfu0",
+    "aliases": [
+      "What does Replace BOM with Current BOM mean in Quoteplan?",
+      "What is the difference between As Sold BOM and Current BOM",
+      "Can I use this feature for any project",
+      "Can I replace BOM values for completed projects",
+      "How do I replace As Sold BOM values with Current BOM values",
+      "What types of changes are transferred to the As Sold BOM",
+      "Does replacing BOM values create a new revision",
+      "Can I compare revisions before and after replacement?",
+      "What permissions are needed to use this feature"
+    ]
+  },
+  {
+    "title": "how to create a work order in QuotePlan",
+    "url": "https://youtu.be/vKr2dZc0I4k",
+    "aliases": [
+      "What is a Work Order in Quoteplan",
+      "How to create a work order",
+      "What is the purpose of a Work Order",
+      "Why should I use Work Orders",
+      "How does a Work Order help manufacturing activities",
+      "What is the difference between work order and sales order",
+      "What is the workflow for creating a Work Order",
+      "When should I create a Work Order",
+      "Can I create a Work Order from a Sales Order",
+      "How are Sales Orders linked to Work Orders",
+      "Can I create a Work Order without selecting a project",
+      "What statuses are available for Work Orders",
+      "How do I export a Work Order",
+      "How are Work Orders connected with other Quoteplan modules",
+      "What are the benefits of using Work Orders",
+      "Can Work Orders be created for partial shipments",
+      "How do Work Orders support large production batches"
+    ]
+  },
+  {
+    "title": "how to Creating a Goods Received Note (GRN)",
+    "url": "https://youtu.be/oVaMJKrjGZc",
+    "aliases": [
+      "How to create a GRN",
+      "What is a GRN in Quoteplan",
+      "What is the purpose of a Goods Received Note",
+      "Why should I create a GRN",
+      "When should a GRN be created",
+      "Can I create a GRN without a Purchase Order",
+      "How does a GRN help in inventory management",
+      "How do I perform Quality Control in GRN",
+      "How do I view the Quality Control Report",
+      "How do I export a GRN",
+      "How do I view current stock after GRN creation",
+      "How do I create a GRN from a Purchase Order",
+      "How do I receive partial quantities against a PO",
+      "How do I track all GRNs",
+      "Can I create a GRN for multiple locations",
+      "How does GRN affect current stock reports and project inventory"
+    ]
+  },
+  {
+    "title": "how to Performing Quality Control checks",
+    "url": "https://youtu.be/7KprA8ngcyk",
+    "aliases": [
+      "What is a Quality Control (QC) check in Quoteplan",
+      "Why is Quality Control important for received goods",
+      "When should I perform a QC check",
+      "Can I perform a QC check before creating a GRN",
+      "What permissions are required to perform a Quality Control check",
+      "How is Quality Control linked to a GRN",
+      "Can I perform QC on all received items",
+      "What is the workflow for Quality Control in Quoteplan",
+      "How does QC fit into the goods receiving process",
+      "Can I proceed with GRN creation after QC approval"
+    ]
+  },
+  {
+    "title": "how to Creating GRN from PO in 1 click",
+    "url": "https://youtu.be/mtXB04TPuHo",
+    "aliases": [
+      "Can I create a GRN directly from a Purchase Order",
+      "What is the single-click GRN creation feature",
+      "What are the benefits of creating a GRN from a PO",
+      "What are the steps to create a GRN from a Purchase Order",
+      "What is the difference between creating a GRN manually and from a PO",
+      "Can I create partial receipts using the single-click GRN feature"
+    ]
+  },
+  {
+    "title": "how to Inserting GRN Prices to Item Master",
+    "url": "https://youtu.be/btVBx2ok1Q0",
+    "aliases": [
+      "What is the 'Insert GRN Prices to Item Master' feature",
+      "Why should I update Item Master prices from a GRN",
+      "What happens when GRN prices are inserted into the Item Master",
+      "Can I update Item Master prices directly from a GRN",
+      "How do I update prices for all items in a GRN",
+      "What is the process for updating Item Master prices from a GRN",
+      "Does updating Item Master prices affect existing Purchase Orders or GRNs"
+    ]
+  },
+  {
+    "title": "how to transfer unused project material",
+    "url": "https://youtu.be/TwKawIoqjAI",
+    "aliases": [
+      "What is the purpose of the Transfer Unused Project Material feature",
+      "When should I use Transfer Unused Project Material",
+      "Can I transfer unused raw materials from one project to another",
+      "How do I open the Transfer Unused Project Material screen",
+      "How do I access this feature from the main menu",
+      "What is a Source Project",
+      "Can I transfer material between any two projects",
+      "Do both projects need to be active",
+      "How do I transfer unused material to another project",
+      "How can I check transferred material in stock reports",
+      "Explain the complete process of transferring unused project material",
+      "What fields are mandatory before transferring material",
+      "What is the difference between Transfer Material Project to Project and Transfer Unused Project Material",
+      "Can I transfer material between different tasks"
+    ]
+  },
+  {
+    "title": "how to transfer material project to project",
+    "url": "https://youtu.be/Uju38md46ac",
+    "aliases": [
+      "What is Project-to-Project Material Transfer in Quoteplan",
+      "How do I transfer stock from one project to another",
+      "Can I move inventory between projects",
+      "How does Quoteplan handle material transfer between projects",
+      "What is the purpose of the “Transfer Material Project to Project” feature",
+      "Can I transfer partial stock quantity to another project",
+      "Can I transfer full stock quantity to another project",
+      "Can I transfer stock between any two projects",
+      "Can I transfer material within the same project",
+      "Can I transfer material without selecting location",
+      "How does location affect material transfer",
+      "How do I transfer stock quantity",
+      "Can I transfer only part of the stock",
+      "Can I transfer complete stock quantity",
+      "What happens if all stock is transferred",
+      "How do I verify transferred stock",
+      "Where can I check transferred quantities",
+      "How can I verify destination project stock",
+      "How does project-to-project stock transfer work",
+      "How is inventory movement tracked between projects",
+      "What are the benefits of transferring stock between projects"
+    ]
+  },
+  {
+    "title": "how to Transfer material project to project in bulk",
+    "url": "https://youtu.be/AIkTS7Hz6dA",
+    "aliases": [
+      "What is the purpose of the Transfer Material Project to Project in Bulk feature",
+      "When should I use bulk material transfer",
+      "What is the difference between normal material transfer and bulk material transfer",
+      "Where is the bulk transfer option located in Quoteplan",
+      "What is the maximum number of items I can transfer at one time",
+      "What is the minimum number of items I can transfer",
+      "How do I select items for bulk transfer",
+      "Explain the complete process of bulk material transfer.",
+      "Which fields are mandatory before transferring materials"
+    ]
+  },
+  {
+    "title": "how to create MR for dummy items",
+    "url": "https://youtu.be/PPg4H830L5A",
+    "aliases": [
+      "How to use dummy item",
+      "What is a dummy item in Quoteplan",
+      "Why are dummy items used",
+      "How do I add a dummy item to a BOM",
+      "How do I create a Purchase Requisition using a dummy item",
+      "How to create GRN for dummy items",
+      "Can I create PR → PO → GRN → MR using dummy items",
+      "How to create a PR for dummy items",
+      "Why would a company use dummy items",
+      "What is the workflow for dummy items",
+      "Can dummy items be tracked in inventory"
+    ]
+  },
+  {
+    "title": "how to Creating an MR from the GRN interface in a single click",
+    "url": "https://youtu.be/3GJR1muPNIo",
+    "aliases": [
+      "How to modify MR",
+      "how to create one click MR",
+      "how to create one click MR from GRN",
+      "how to create MR from MM",
+      "How do I create an MR in Quoteplan",
+      "How do I release material from a specific location",
+      "How does location affect available quantity in MR",
+      "Can I release inventory from multiple locations",
+      "How can I check available stock before creating an MR"
+    ]
+  },
+  {
+    "title": "how to Release Material from one project to another",
+    "url": "https://youtu.be/adTVZ_cEKR0",
+    "aliases": [
+      "How can I release material from one project to another in Quoteplan",
+      "Can I transfer unused material between projects",
+      "How does project-wise material release work in Quoteplan",
+      "Can received inventory be split across multiple projects",
+      "What is the process of transferring stock from one project to another",
+      "How does Quoteplan manage extra received material",
+      "How do I create a Purchase Order in Quoteplan",
+      "How do I select a project while creating a PO",
+      "How are BOM items shown during PO creation",
+      "How do I add items into the Purchase Order",
+      "How do I select tasks in a PO",
+      "How do I enter PO quantity",
+      "Can I email the PO directly to the supplier",
+      "What happens after saving the Purchase Order",
+      "How do I pull PO items into GRN",
+      "How does Quoteplan display PO quantities in GRN",
+      "How do I select warehouse locations during GRN",
+      "Can I receive material into multiple locations",
+      "What is the purpose of the Add Location button",
+      "How do I drag PO items into the GRN interface",
+      "What is accepted quantity in GRN",
+      "What happens after saving the GRN",
+      "How do I create an MR from GRN",
+      "What is “Create MR from GRN” option",
+      "How do I release material for a project",
+      "How do I split material quantity between projects",
+      "Can I partially release received material",
+      "How do I reduce MR quantity",
+      "What happens to the remaining quantity after create partial MR",
+      "How can I save and export MR",
+      "Can I export MR in HTML format",
+      "In which formats I can export MR",
+      "How can I check remaining stock after MR creation",
+      "Where can I see balance quantity after material release",
+      "How does Quoteplan track remaining inventory?",
+      "How do stock reports show remaining quantities",
+      "What is quantity in hand in stock report",
+      "Why is stock reduced after MR creation",
+      "How can I verify remaining material quantity",
+      "How do I transfer remaining stock to another project",
+      "How do I release leftover material to another project",
+      "Can the same material be used in multiple projects",
+      "How do I select another project for remaining stock",
+      "How do I move excess inventory to another project",
+      "Can I allocate unused material to another project",
+      "How do I release balance stock from one project to another",
+      "How do I view all items from Item Master",
+      "What does “Reset to Items or Categories” mean",
+      "How do I drag items into MR interface",
+      "How do I select location while releasing material",
+      "How does location affect stock availability",
+      "Can I release material to different locations",
+      "How do I assign tasks during MR",
+      "What is the purpose of selecting a task",
+      "What is “Show Items from BOM” option",
+      "What is “Show Items from Stock” option",
+      "What is the difference between BOM items and Stock items",
+      "Which option should I select while creating MR",
+      "How do BOM items appear in MR",
+      "What is the complete flow from PO to GRN to MR",
+      "How does inventory move between projects",
+      "How does Quoteplan prevent stock duplication",
+      "How does project-wise inventory tracking work",
+      "How does Quoteplan manage inventory visibility",
+      "How does project-to-project material transfer help businesses"
+    ]
+  },
+  {
+    "title": "how to Creating MR based on available stock for the Project, Task, and Location",
+    "url": "https://youtu.be/TBFFJjuPwWA",
+    "aliases": [
+      "What is a Material Release (MR) in Quoteplan",
+      "Can I create MR based on stock availability",
+      "Why does stock quantity change when project changes",
+      "Why does stock quantity change when location changes",
+      "Why does stock quantity change when task changes",
+      "How does Quoteplan track stock project-wise",
+      "How does Quoteplan track stock location-wise",
+      "How does Quoteplan track stock task-wise",
+      "How does project-task-location tracking help businesses",
+      "How does project-task-location based inventory work"
+    ]
+  },
+  {
+    "title": "how to Creating MR for multiple tasks/panels",
+    "url": "https://youtu.be/dTRZF9X2tTw",
+    "aliases": [
+      "What is “Create MR for Multiple Tasks” in Quoteplan",
+      "How do I create MR for multiple tasks in the same project",
+      "Can I release material for multiple panels at once",
+      "Can I create one MR for multiple tasks",
+      "How does Quoteplan handle MR for multiple tasks",
+      "What permissions are required to create or modify MR",
+      "How do I select a project while creating MR for multiple tasks",
+      "How does Quoteplan show multiple tasks for the same item",
+      "How are panels linked with tasks",
+      "Can I create MR for multiple panels simultaneously",
+      "How does Quoteplan separate quantities task-wise",
+      "How do I create MR after entering quantities",
+      "How does multiple-task MR work in Quoteplan",
+      "What are the benefits of MR for multiple tasks",
+      "How does this feature improve inventory management",
+      "How does Quoteplan improve project-wise material handling"
+    ]
+  },
+  {
+    "title": "Old MR method",
+    "url": "https://youtu.be/9uOsFHxo8Us",
+    "aliases": [
+      "What is Partial Panel Quantity in Quoteplan",
+      "What is the old MR method",
+      "How do I release partial panel quantity in Quoteplan",
+      "What is the purpose of batching shipments",
+      "How does Quoteplan handle partial material release",
+      "Can I release materials panel-wise",
+      "Can I release only selected panel quantities",
+      "Can I release material only for one panel",
+      "Can I create MR directly from GRN",
+      "How do I create MR from GRN",
+      "How do I open the Material Release interface",
+      "What are the benefits of releasing partial panel quantities"
+    ]
+  },
+  {
+    "title": "how to Creating a DC",
+    "url": "https://youtu.be/MmhsqyoupuQ",
+    "aliases": [
+      "What is a Delivery Challan in Quoteplan",
+      "Why is a Delivery Challan used",
+      "How do I create a Delivery Challan in Quoteplan",
+      "What are the uses of a Delivery Challan",
+      "Can Delivery Challan be used for repairs or manufacturing defects",
+      "What permissions are required to create or view Delivery Challan",
+      "Can I link a Sales Order to a Delivery Challan",
+      "Which details are automatically fetched from Sales Order",
+      "Does Quoteplan automatically fetch customer details from SO",
+      "Can I assign multiple tasks in DC",
+      "How do I add items into Delivery Challan",
+      "How are serial numbers shown in DC",
+      "Can I modify item quantity in Delivery Challan",
+      "Can I attach files in DC",
+      "How do I track Delivery Challan status",
+      "What is the complete process of creating a Delivery Challan",
+      "How does Quoteplan track item dispatch",
+      "How do I track dispatched materials",
+      "What are the benefits of Delivery Challan in Quoteplan"
+    ]
+  },
+  {
+    "title": "How to create DC for returns/RMA using create DC for multiple tasks",
+    "url": "https://youtu.be/5ETsdjwgvwk",
+    "aliases": [
+      "What is a Return Delivery Challan (DC) in Quoteplan",
+      "How do I create a DC for returned materials",
+      "What is the purpose of a Return DC",
+      "What are the benefits of using Return DC"
+    ]
+  },
+  {
+    "title": "how to Create DC for multiple task",
+    "url": "https://youtu.be/ENLERoWtXAg",
+    "aliases": [
+      "What is Create DC for Multiple Tasks in Quoteplan",
+      "How do I create a Delivery Challan for multiple tasks",
+      "What is the purpose of Create DC for Multiple Tasks",
+      "How does Copy Available Quantity work",
+      "How many items can be included in one DC",
+      "Can I create a DC using fractional quantities",
+      "How do I create the Delivery Challan",
+      "What is the complete process for creating a DC for multiple tasks",
+      "How does Quoteplan handle stock allocation during DC creation"
+    ]
+  },
+  {
+    "title": "how to create business entity",
+    "url": "https://youtu.be/BBx9_EeDlUI",
+    "aliases": [
+      "What is a Business Entity in Quoteplan",
+      "How to create a new business entity",
+      "How to create a new customer in Quoteplan",
+      "How to create a new supplier in Quoteplan",
+      "What is the difference between a customer and a supplier",
+      "How do I manage business entities in Quoteplan",
+      "Which fields are mandatory while creating a business entity",
+      "How I edit an existing business entity",
+      "How do I export the list of business entities",
+      "Can I export customer and supplier lists",
+      "How do I import customers into Quoteplan",
+      "How do I import suppliers into Quoteplan",
+      "What are the benefits of using Business Entities in Quoteplan"
+    ]
+  },
+  {
+    "title": "how to import business entity",
+    "url": "https://youtu.be/B638tF_ATi0",
+    "aliases": [
+      "How do I import business entities in Quoteplan",
+      "How to import business entities in Quoteplan",
+      "What is the purpose of importing business entities",
+      "What file format is supported for business entity import",
+      "How many records can be imported at one time",
+      "Which fields are mandatory during Business entity import",
+      "How I import a list of customers",
+      "How I import a list of suppliers",
+      "What are the steps involved in importing business entities",
+      "How do I verify imported business entities"
+    ]
+  },
+  {
+    "title": "how to creating a business entity contact",
+    "url": "https://youtu.be/67mAEjFewjo",
+    "aliases": [
+      "What is a Business Entity Contact in Quoteplan",
+      "How to create a new contact in Quoteplan",
+      "Which fields are mandatory while creating a contact",
+      "How do I view all contacts",
+      "How to export contacts",
+      "What is the complete process of creating a contact",
+      "How to view all active contacts"
+    ]
+  },
+  {
+    "title": "how to import business entity contacts",
+    "url": "https://youtu.be/2PL1R7FyiIM",
+    "aliases": [
+      "How do I import business Entity Contact in Quoteplan",
+      "How to import business entity Contact in Quoteplan",
+      "How to Import contacts",
+      "How many contacts imported at one time",
+      "Which fields are mandatory during contact import"
+    ]
+  },
+  {
+    "title": "how to GRN creation with the help of packing slip scanning in mobile app",
+    "url": "https://youtu.be/evRfLlEpFM8",
+    "aliases": [
+      "What is the Scan Packing Slip feature in Quoteplan",
+      "How do I create a GRN by scanning a packing slip",
+      "Can I create a GRN directly from a packing slip",
+      "What are the benefits of creating a GRN from a packing slip",
+      "Why should I use packing slip scanning instead of manual GRN creation",
+      "What permissions are required to scan a packing slip",
+      "What is a packing slip",
+      "Is the Purchase Order number mandatory on the packing slip",
+      "What does the error 'PO Number Not on Packing Slip' mean",
+      "What are the advantages of scanning packing slips",
+      "Can I upload multiple packing slip images for one GRN"
+    ]
+  },
+  {
+    "title": "how to Write notes in BOM for MM",
+    "url": "https://youtu.be/R0E5WpIwW50",
+    "aliases": [
+      "What is the purpose of Notes in BOM",
+      "How do I add notes to BOM items",
+      "Where can I view BOM notes in Material Management (MM)",
+      "Can I write any notes in BOM which shows in Material Management (MM)",
+      "Can notes be added in both Folder BOM and Spreadsheet BOM",
+      "How do I create a Notes column in Folder BOM",
+      "In Spreadsheet BOM, which column should be used for notes",
+      "Why are my notes not appearing in Material Management",
+      "How can I update existing notes in Spreadsheet BOM",
+      "How do I view BOM notes in Material Management",
+      "Where is the Notes column located in MM",
+      "Can I write notes directly in Material Management",
+      "BOM notes work for subassemblies",
+      "How do I add notes to folder based BOM items"
+    ]
   }
 ]

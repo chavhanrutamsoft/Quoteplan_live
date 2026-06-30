@@ -8,7 +8,7 @@
 </head>
 <body>
 <!-- ================================================================
-     QUOTEPLAN US – Chatbot UI (chat backend: quoteplan.ai, log: quoteplan.us)
+     QUOTEPLAN US – Chatbot UI (chat backend: quoteplan.ai, log: quoteplan.net)
      ================================================================ -->
 
 <div class="chat-toggle-wrapper">
@@ -140,7 +140,7 @@
 
 <!-- Set value from your server (e.g. PHP) for logged-in user; default "Pramod" for demo. Greeting: "Good morning! Pramod How can I help you today😊?" -->
 <input type="hidden" id="username_chatbot" value="Pramod" />
-<!-- quoteplan.us: Chat API = quoteplan.ai, Live QA = same-origin live-qa-track.php, domain = quoteplan.us -->
+<!-- quoteplan.net: Chat API = quoteplan.ai, Live QA = same-origin live-qa-track.php, domain = quoteplan.net -->
 <script>
 (function () {
   var base = "https://quoteplan.ai";
@@ -151,7 +151,7 @@
   var p = window.location.pathname;
   var dir = /\/$/.test(p) ? p : (/^\/[^/]+$/.test(p) ? p + "/" : p.slice(0, p.lastIndexOf("/") + 1));
   window.QUOTEPLAN_CHATBOT_LIVE_QA_URL = here + dir + "live-qa-track.php";
-  window.QUOTEPLAN_DOMAIN_CHATBOT = "quoteplan.us";
+  window.QUOTEPLAN_DOMAIN_CHATBOT = "quoteplan.net";
   var unEl = document.getElementById("username_chatbot");
   if (unEl && unEl.value && typeof window.QUOTEPLAN_USERNAME_CHATBOT === "undefined")
     window.QUOTEPLAN_USERNAME_CHATBOT = unEl.value;

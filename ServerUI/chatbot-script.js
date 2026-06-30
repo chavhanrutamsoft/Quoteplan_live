@@ -12,6 +12,8 @@ const chatToggleBtn = document.getElementById("chatToggleBtn")
 const chatWidget = document.getElementById("chatWidget")
 const chatCloseBtn = document.getElementById("chatCloseBtn")
 const chatMinimizeBtn = document.getElementById("chatMinimizeBtn")
+const chatFullscreenBtn = document.getElementById("chatFullscreenBtn")
+const chatMenuBtn = document.getElementById("chatMenuBtn")
 const unreadBadge = document.getElementById("unreadBadge")
 const chatMessagesWrapper = document.querySelector(".chat-messages-wrapper")
 const closeChatModal = document.getElementById("closeChatModal")
@@ -24,6 +26,8 @@ const feedbackStars = document.getElementById("feedbackStars")
 const feedbackRatingText = document.getElementById("feedbackRatingText")
 const feedbackSubmitBtn = document.getElementById("feedbackSubmitBtn")
 const feedbackSkipBtn = document.getElementById("feedbackSkipBtn")
+const responsibleAiModal = document.getElementById("responsibleAiModal")
+const responsibleAiCloseBtn = document.getElementById("responsibleAiCloseBtn")
 
 /** Max characters allowed for the question input (must match input maxlength). */
 const QUESTION_MAX_LENGTH = 100
@@ -34,6 +38,25 @@ let isAnswerInProgress = false
 
 const DEFAULT_TOP_K = 15
 const SESSION_STORAGE_KEY = "quoteplan_session_id"
+const FULLSCREEN_PREF_KEY = "quoteplan_chat_fullscreen_v1"
+const CHAT_HISTORY_MAX_ITEMS = 60
+const CHAT_HISTORY_MAX_CHARS = 450000
+const CHAT_HISTORY_MAX_SESSIONS = 20
+
+const ICON_FULLSCREEN_ON =
+  '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z" fill="currentColor"/></svg>'
+const ICON_FULLSCREEN_OFF =
+  '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M5 16h3v3h2v-5H5v2zm3-8H5v2h5V5H8v3zm6 11h2v-3h3v-2h-5v5zm2-11V5h-2v5h5V8h-3z" fill="currentColor"/></svg>'
+const ICON_CHAT_DOWNLOAD =
+  '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z" fill="currentColor"/></svg>'
+const ICON_CHAT_DELETE =
+  '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z" fill="currentColor"/></svg>'
+
+let chatSidebarEl = null
+let chatSidebarListEl = null
+let suppressHistoryAutosave = false
+let chatHistorySearchQuery = ""
+let renameTargetSessionId = null
 
 // Set window.QUOTEPLAN_CHATBOT_API_URL, HEALTH_URL, FEEDBACK_URL before script load (e.g. /api, /health, /api/feedback).
 // No proxy: direct same-origin API.
@@ -44,6 +67,9 @@ const CHATBOT_CONFIG = (function () {
     apiUrl: (typeof window !== "undefined" && window.QUOTEPLAN_CHATBOT_API_URL)
       ? window.QUOTEPLAN_CHATBOT_API_URL
       : (origin + "/api/chat"),
+    intentUrl: (typeof window !== "undefined" && window.QUOTEPLAN_CHATBOT_INTENT_URL)
+      ? window.QUOTEPLAN_CHATBOT_INTENT_URL
+      : (origin + "/api/intent"),
     healthUrl: (typeof window !== "undefined" && window.QUOTEPLAN_CHATBOT_HEALTH_URL)
       ? window.QUOTEPLAN_CHATBOT_HEALTH_URL
       : (origin + "/api/health"),
@@ -53,7 +79,7 @@ const CHATBOT_CONFIG = (function () {
       : (origin + "/api/feedback"),
     liveQaUrl: (typeof window !== "undefined" && window.QUOTEPLAN_CHATBOT_LIVE_QA_URL)
       ? window.QUOTEPLAN_CHATBOT_LIVE_QA_URL
-      : (origin + "/api/live_qa")
+      : ""
   }
 })()
 
@@ -67,6 +93,26 @@ const TYPING = {
 const TYPING_LIMITS = {
   maxChars: 1200,
   maxSteps: 10
+}
+
+function safeNowMs() {
+  try {
+    const n = Date.now()
+    if (typeof n === "number" && Number.isFinite(n)) return Math.floor(n)
+    if (n instanceof Date) return n.getTime()
+    const parsed = Number(n)
+    if (Number.isFinite(parsed)) return Math.floor(parsed)
+  } catch (_) {}
+  try {
+    return new Date().getTime()
+  } catch (_) {
+    return 1
+  }
+}
+
+function safeBase36FromNow() {
+  const now = safeNowMs()
+  return Number(now > 0 ? now : 1).toString(36)
 }
 
 /** Yield to the event loop so the browser stays responsive (avoids "Page Unresponsive" dialog). */
@@ -89,20 +135,56 @@ function shouldAnimateTyping(data) {
   return totalChars <= TYPING_LIMITS.maxChars && steps.length <= TYPING_LIMITS.maxSteps
 }
 
+/** True when the bot could not answer from docs — hide video links in the UI. */
+function answerIndicatesNoMatch(answer) {
+  const a = String(answer || "").trim()
+  if (!a || a.length < 20) return true
+  const lower = a.toLowerCase()
+  const starts = [
+    "i'm not quite able to give a clear answer",
+    "i couldn't generate an answer",
+    "i couldn't find anything in our material",
+    "i couldn't find an answer",
+    "this is not covered in the document",
+    "i don't have information",
+    "i do not have information",
+  ]
+  if (starts.some((s) => lower.startsWith(s))) return true
+  const anywhere = [
+    "not covered in the document",
+    "not from the document",
+    "not a feature covered",
+    "not available in quoteplan",
+    "please try rephrasing",
+    "try rephrasing or ask",
+    "no relevant information",
+    "the document does not mention",
+    "the context does not contain",
+  ]
+  return anywhere.some((m) => lower.includes(m))
+}
+
 function getSessionId() {
   try {
     const existing = localStorage.getItem(SESSION_STORAGE_KEY)
     if (existing) return existing
-    const generated = `web_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`
+    const generated = `web_${safeBase36FromNow()}_${Math.random().toString(36).slice(2, 10)}`
     localStorage.setItem(SESSION_STORAGE_KEY, generated)
     return generated
   } catch (err) {
-    return `web_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`
+    return `web_${safeBase36FromNow()}_${Math.random().toString(36).slice(2, 10)}`
   }
 }
 
-/** Get display name for greeting (from #username_chatbot or window). Returns "" if empty or placeholder. */
+/** Get display name for greeting (prefer #fullname_chatbot; else #username_chatbot / globals). Returns "" if empty or placeholder. */
 function getChatbotDisplayName() {
+  const fullEl = document.getElementById("fullname_chatbot")
+  const fullVal =
+    (fullEl && fullEl.value) ||
+    (typeof window !== "undefined" && window.QUOTEPLAN_USER_FULLNAME_CHATBOT) ||
+    ""
+  const nameFull = String(fullVal).trim()
+  if (nameFull && !/^(fullname_chatbot|guest-user|guest)$/i.test(nameFull)) return nameFull
   const el = document.getElementById("username_chatbot")
   const val = (el && el.value) || (typeof window !== "undefined" && window.QUOTEPLAN_USERNAME_CHATBOT) || ""
   const name = String(val).trim()
@@ -114,23 +196,909 @@ function getChatbotDisplayName() {
 function getGreetingLines() {
   const name = getChatbotDisplayName()
   const title = name ? "Hi " + name + "! I'm Eva AI" : "Hi! I'm Eva AI"
-  const subtitle = "Ask me anything about QuotePlan and I'll help you."
+  const subtitle = "What can I help you with today?"
   return { title, subtitle }
+}
+
+function renderGreetingContent(greetingEl) {
+  if (!greetingEl) return
+  const lines = getGreetingLines()
+  greetingEl.innerHTML =
+    '<div class="greeting-icon" id="greetingGif">' +
+    '  <img src="https://www.bacancytechnology.com/blog/wp-content/uploads/2019/08/ezgif.com-optimize-5.gif" alt="Welcome" class="greeting-gif" />' +
+    "</div>" +
+    "<h2>" + lines.title + "</h2>" +
+    "<p>" + lines.subtitle + "</p>"
 }
 
 /** Update the on-screen greeting message and header with current username. */
 function updateGreetingWithUsername() {
   const name = getChatbotDisplayName()
-  const lines = getGreetingLines()
   const greetingEl = document.getElementById("greetingMessage")
-  if (greetingEl) {
-    const h2 = greetingEl.querySelector("h2")
-    const p = greetingEl.querySelector("p")
-    if (h2) h2.textContent = lines.title
-    if (p) p.textContent = lines.subtitle
-  }
+  if (greetingEl) renderGreetingContent(greetingEl)
   const headerNameEl = document.getElementById("chatHeaderUserName")
   if (headerNameEl) headerNameEl.textContent = name ? name + " · " : ""
+}
+
+function getChatHistoryStorageKey() {
+  try {
+    const el = document.getElementById("domain_chatbot")
+    const u = document.getElementById("username_chatbot")
+    const d = ((el && el.value) || "") + "\t" + ((u && u.value) || "")
+    let h = 0
+    for (let i = 0; i < d.length; i++) h = ((h << 5) - h + d.charCodeAt(i)) | 0
+    return "quoteplan_chat_hist_v1_" + String(h)
+  } catch (_) {
+    return "quoteplan_chat_hist_v1_default"
+  }
+}
+
+let saveChatHistoryTimer = null
+let chatHistoryState = null
+
+function getChatPreviewText(items) {
+  if (!Array.isArray(items)) return "New chat"
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i]
+    if (it && it.role === "user" && it.text) return String(it.text).slice(0, 70)
+  }
+  return "New chat"
+}
+
+function createSessionFromItems(items) {
+  const now = safeNowMs()
+  const arr = Array.isArray(items) ? items.slice(-CHAT_HISTORY_MAX_ITEMS) : []
+  return {
+    id: "chat_" + safeBase36FromNow() + "_" + Math.random().toString(36).slice(2, 8),
+    title: getChatPreviewText(arr),
+    titleCustom: false,
+    updatedAt: now,
+    items: arr,
+  }
+}
+
+function loadChatHistoryState() {
+  if (chatHistoryState) return chatHistoryState
+  const fallback = { v: 2, activeId: "", sessions: [createSessionFromItems([])] }
+  try {
+    const raw = localStorage.getItem(getChatHistoryStorageKey())
+    if (!raw) {
+      chatHistoryState = fallback
+      chatHistoryState.activeId = chatHistoryState.sessions[0].id
+      return chatHistoryState
+    }
+    const data = JSON.parse(raw)
+    if (data && data.v === 2 && Array.isArray(data.sessions) && data.sessions.length > 0) {
+      const sessions = data.sessions.slice(0, CHAT_HISTORY_MAX_SESSIONS).map(function (s) {
+        const items = Array.isArray(s.items) ? s.items.slice(-CHAT_HISTORY_MAX_ITEMS) : []
+        return {
+          id: String(s.id || createSessionFromItems([]).id),
+          title: String(s.title || getChatPreviewText(items)).slice(0, 90),
+          titleCustom: !!s.titleCustom,
+          updatedAt: Number(s.updatedAt || Date.now()),
+          items: items,
+        }
+      })
+      const activeId = sessions.some(function (s) { return s.id === data.activeId }) ? data.activeId : sessions[0].id
+      chatHistoryState = { v: 2, activeId: activeId, sessions: sessions }
+      return chatHistoryState
+    }
+    // Migrate old single-chat format
+    if (data && Array.isArray(data.items)) {
+      const s = createSessionFromItems(data.items)
+      chatHistoryState = { v: 2, activeId: s.id, sessions: [s] }
+      return chatHistoryState
+    }
+  } catch (_) {}
+  chatHistoryState = fallback
+  chatHistoryState.activeId = chatHistoryState.sessions[0].id
+  return chatHistoryState
+}
+
+function persistChatHistoryState() {
+  try {
+    const st = loadChatHistoryState()
+    while (st.sessions.length > CHAT_HISTORY_MAX_SESSIONS) st.sessions.pop()
+    let payload = JSON.stringify(st)
+    while (payload.length > CHAT_HISTORY_MAX_CHARS && st.sessions.length > 1) {
+      st.sessions.pop()
+      payload = JSON.stringify(st)
+    }
+    if (payload.length <= CHAT_HISTORY_MAX_CHARS) localStorage.setItem(getChatHistoryStorageKey(), payload)
+  } catch (_) {}
+}
+
+function isBrowserReload() {
+  try {
+    if (typeof performance !== "undefined" && performance.getEntriesByType) {
+      const nav = performance.getEntriesByType("navigation")
+      if (nav && nav.length > 0 && nav[0] && nav[0].type) return nav[0].type === "reload"
+    }
+    // Older fallback
+    if (typeof performance !== "undefined" && performance.navigation && typeof performance.navigation.type === "number") {
+      // 1 = TYPE_RELOAD
+      return performance.navigation.type === 1
+    }
+  } catch (_) {}
+  return false
+}
+
+function clearChatHistoryStorage() {
+  try {
+    // Remove both current (v1) and optional older keys.
+    const keys = []
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i)
+      if (!k) continue
+      if (k === "quoteplan_chat_history" || k.startsWith("quoteplan_chat_hist_v1_")) keys.push(k)
+    }
+    keys.forEach(function (k) { localStorage.removeItem(k) })
+  } catch (_) {}
+}
+
+function getActiveSession() {
+  const st = loadChatHistoryState()
+  let s = st.sessions.find(function (x) { return x.id === st.activeId })
+  if (!s) {
+    s = createSessionFromItems([])
+    st.sessions.unshift(s)
+    st.activeId = s.id
+  }
+  return s
+}
+function scheduleSaveChatHistory() {
+  if (suppressHistoryAutosave) return
+  if (saveChatHistoryTimer) clearTimeout(saveChatHistoryTimer)
+  saveChatHistoryTimer = setTimeout(function () {
+    saveChatHistoryTimer = null
+    saveChatHistory()
+  }, 500)
+}
+
+function collectChatHistoryFromDOM() {
+  if (!messagesContainer) return []
+  const items = []
+  const ch = messagesContainer.children
+  for (let i = 0; i < ch.length; i++) {
+    const node = ch[i]
+    if (!node.classList || !node.classList.contains("message")) continue
+    if (node.id === "loading-indicator") continue
+    const body = node.querySelector(".message-body")
+    if (!body) continue
+    if (node.classList.contains("user-message")) {
+      const c = node.querySelector(".message-content")
+      const text = c ? c.innerText.trim() : ""
+      if (text) items.push({ role: "user", text: text })
+    } else if (node.classList.contains("bot-message")) {
+      const html = body.innerHTML
+      if (html && html.replace(/\s/g, "").length) items.push({ role: "bot", bodyHtml: html })
+    }
+  }
+  if (items.length > CHAT_HISTORY_MAX_ITEMS) return items.slice(-CHAT_HISTORY_MAX_ITEMS)
+  return items
+}
+
+function htmlToPlainText(html) {
+  const tmp = document.createElement("div")
+  tmp.innerHTML = html
+  return tmp.innerText.replace(/\n{3,}/g, "\n\n").trim()
+}
+
+function sanitizeChatExportFilename(name) {
+  const safe = String(name || "chat")
+    .replace(/[^\w\s-]/g, "")
+    .trim()
+    .replace(/\s+/g, "-")
+    .slice(0, 50)
+  return safe || "chat"
+}
+
+function buildChatExportText(items, title) {
+  const lines = [
+    "QuotePlan Eva AI — Chat Export",
+    "Title: " + String(title || "New chat"),
+    "Exported: " + new Date().toLocaleString(),
+    "",
+  ]
+  const arr = Array.isArray(items) ? items : []
+  if (arr.length === 0) {
+    lines.push("No messages in this chat.")
+    return lines.join("\n")
+  }
+  for (let i = 0; i < arr.length; i++) {
+    const it = arr[i]
+    if (it.role === "user" && it.text) {
+      lines.push("You:", String(it.text).trim(), "")
+    } else if (it.role === "bot" && it.bodyHtml) {
+      const text = htmlToPlainText(it.bodyHtml)
+      if (text) lines.push("Eva AI:", text, "")
+    }
+  }
+  return lines.join("\n").trim() + "\n"
+}
+
+function downloadTextFile(filename, content, mimeType) {
+  const blob = new Blob([content], { type: mimeType || "text/plain;charset=utf-8" })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement("a")
+  a.href = url
+  a.download = filename
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(function () {
+    URL.revokeObjectURL(url)
+  }, 0)
+}
+
+function downloadChatSession(sessionId) {
+  saveChatHistory()
+  const st = loadChatHistoryState()
+  const session = st.sessions.find(function (s) { return s.id === sessionId })
+  if (!session) return
+  let items = Array.isArray(session.items) ? session.items : []
+  if (sessionId === st.activeId) {
+    const live = collectChatHistoryFromDOM()
+    if (live.length) items = live
+  }
+  const title = String(session.title || "New chat")
+  const text = buildChatExportText(items, title)
+  const stamp = new Date().toISOString().slice(0, 10)
+  const filename = sanitizeChatExportFilename(title) + "-" + stamp + ".txt"
+  downloadTextFile(filename, text)
+}
+
+function saveChatHistory() {
+  try {
+    const items = collectChatHistoryFromDOM()
+    const st = loadChatHistoryState()
+    const active = getActiveSession()
+    active.items = items
+    active.updatedAt = Date.now()
+    if (!active.titleCustom) active.title = getChatPreviewText(items)
+    st.sessions.sort(function (a, b) { return (b.updatedAt || 0) - (a.updatedAt || 0) })
+    st.activeId = active.id
+    persistChatHistoryState()
+    renderChatHistorySidebar()
+  } catch (_) {}
+}
+
+function renderSessionItemsToDOM(items) {
+  if (!messagesContainer) return false
+  suppressHistoryAutosave = true
+  try {
+    messagesContainer.innerHTML = ""
+    const greeting = messagesContainer.querySelector(".message-greeting")
+    if (greeting) greeting.remove()
+    const prompts = messagesContainer.querySelector(".quick-prompts")
+    if (prompts) prompts.remove()
+    for (let j = 0; j < items.length; j++) {
+      const it = items[j]
+      if (it.role === "user" && it.text) {
+        addMessage(it.text, true, false)
+      } else if (it.role === "bot" && it.bodyHtml) {
+        const messageDiv = document.createElement("div")
+        messageDiv.className = "message bot-message"
+        const body = document.createElement("div")
+        body.className = "message-body"
+        body.innerHTML = it.bodyHtml
+        messageDiv.appendChild(body)
+        messagesContainer.appendChild(messageDiv)
+      }
+    }
+    conversationCount = items.filter(function (x) {
+      return x.role === "user"
+    }).length
+    if (items.length === 0) {
+      const greetingDiv = document.createElement("div")
+      greetingDiv.className = "message-greeting"
+      greetingDiv.id = "greetingMessage"
+      renderGreetingContent(greetingDiv)
+      messagesContainer.appendChild(greetingDiv)
+    }
+    return true
+  } catch (_) {
+    return false
+  } finally {
+    suppressHistoryAutosave = false
+  }
+}
+
+function tryRestoreChatHistory() {
+  const active = getActiveSession()
+  const ok = renderSessionItemsToDOM(active.items || [])
+  renderChatHistorySidebar()
+  return ok
+}
+
+function switchToChatSession(sessionId) {
+  if (!sessionId) return
+  saveChatHistory()
+  const st = loadChatHistoryState()
+  const target = st.sessions.find(function (s) { return s.id === sessionId })
+  if (!target) return
+  st.activeId = target.id
+  target.updatedAt = Date.now()
+  st.sessions.sort(function (a, b) { return (b.updatedAt || 0) - (a.updatedAt || 0) })
+  persistChatHistoryState()
+  renderSessionItemsToDOM(target.items || [])
+  renderChatHistorySidebar()
+  scrollToBottom()
+  if (questionInput) questionInput.focus()
+}
+
+function startNewChatSession() {
+  saveChatHistory()
+  const st = loadChatHistoryState()
+  const s = createSessionFromItems([])
+  st.sessions.unshift(s)
+  st.activeId = s.id
+  persistChatHistoryState()
+  renderSessionItemsToDOM([])
+  renderChatHistorySidebar()
+  if (questionInput) questionInput.focus()
+}
+
+function sessionMatchesSearch(s, q) {
+  if (!q) return true
+  const title = String(s.title || "").toLowerCase()
+  if (title.indexOf(q) >= 0) return true
+  const items = s.items || []
+  for (let k = 0; k < items.length; k++) {
+    const it = items[k]
+    if (it && it.role === "user" && it.text && String(it.text).toLowerCase().indexOf(q) >= 0) return true
+    if (it && it.role === "bot" && it.bodyHtml) {
+      const plain = String(it.bodyHtml).replace(/<[^>]+>/g, " ").toLowerCase()
+      if (plain.indexOf(q) >= 0) return true
+    }
+  }
+  return false
+}
+
+function deleteChatSession(sessionId) {
+  if (!sessionId) return
+  if (!window.confirm("Delete this chat? This cannot be undone.")) return
+  saveChatHistory()
+  const st = loadChatHistoryState()
+  const idx = st.sessions.findIndex(function (s) { return s.id === sessionId })
+  if (idx < 0) return
+  const wasActive = st.activeId === sessionId
+  st.sessions.splice(idx, 1)
+  if (st.sessions.length === 0) st.sessions.push(createSessionFromItems([]))
+  if (wasActive) {
+    st.activeId = st.sessions[0].id
+    renderSessionItemsToDOM(st.sessions[0].items || [])
+  }
+  persistChatHistoryState()
+  renderChatHistorySidebar()
+  scrollToBottom()
+  if (questionInput) questionInput.focus()
+}
+
+function hideRenameChatModal() {
+  renameTargetSessionId = null
+  const modal = document.getElementById("chatRenameModal")
+  if (modal) modal.classList.remove("show")
+}
+
+function applyRenameChat() {
+  if (!renameTargetSessionId) {
+    hideRenameChatModal()
+    return
+  }
+  const modal = document.getElementById("chatRenameModal")
+  const input = modal && modal.querySelector("#chatRenameInput")
+  const raw = input ? String(input.value || "").trim() : ""
+  const st = loadChatHistoryState()
+  const s = st.sessions.find(function (x) { return x.id === renameTargetSessionId })
+  if (!s) {
+    hideRenameChatModal()
+    return
+  }
+  if (raw === "") {
+    s.titleCustom = false
+    s.title = getChatPreviewText(s.items || [])
+  } else {
+    s.titleCustom = true
+    s.title = raw.slice(0, 90)
+  }
+  s.updatedAt = Date.now()
+  persistChatHistoryState()
+  renderChatHistorySidebar()
+  hideRenameChatModal()
+}
+
+function ensureRenameChatModal() {
+  if (!chatWidget) return null
+  let el = document.getElementById("chatRenameModal")
+  if (el) return el
+  el = document.createElement("div")
+  el.id = "chatRenameModal"
+  el.className = "chat-rename-modal"
+  el.setAttribute("role", "dialog")
+  el.setAttribute("aria-modal", "true")
+  el.setAttribute("aria-labelledby", "chatRenameModalTitle")
+  el.innerHTML =
+    '<div class="chat-rename-modal-backdrop" tabindex="-1"></div>' +
+    '<div class="chat-rename-modal-panel">' +
+    '  <h3 class="chat-rename-modal-title" id="chatRenameModalTitle">Rename chat</h3>' +
+    '  <input type="text" class="chat-rename-modal-input" id="chatRenameInput" maxlength="90" autocomplete="off" placeholder="Chat title" />' +
+    '  <div class="chat-rename-modal-actions">' +
+    '    <button type="button" class="chat-rename-cancel" id="chatRenameCancel">Cancel</button>' +
+    '    <button type="button" class="chat-rename-save" id="chatRenameSave">Save</button>' +
+    '  </div>' +
+    "</div>"
+  chatWidget.appendChild(el)
+  const backdrop = el.querySelector(".chat-rename-modal-backdrop")
+  const cancel = el.querySelector("#chatRenameCancel")
+  const save = el.querySelector("#chatRenameSave")
+  const inp = el.querySelector("#chatRenameInput")
+  if (backdrop) backdrop.addEventListener("click", hideRenameChatModal)
+  if (cancel) cancel.addEventListener("click", hideRenameChatModal)
+  if (save) save.addEventListener("click", applyRenameChat)
+  if (inp) {
+    inp.addEventListener("keydown", function (e) {
+      if (e.key === "Enter") {
+        e.preventDefault()
+        applyRenameChat()
+      }
+    })
+  }
+  return el
+}
+
+function openRenameChatModal(sessionId) {
+  if (!sessionId || !chatWidget) return
+  const st = loadChatHistoryState()
+  const s = st.sessions.find(function (x) { return x.id === sessionId })
+  const modal = ensureRenameChatModal()
+  if (!modal) return
+  renameTargetSessionId = sessionId
+  const input = modal.querySelector("#chatRenameInput")
+  if (input) {
+    input.value = s ? String(s.title || "") : ""
+    modal.classList.add("show")
+    requestAnimationFrame(function () {
+      input.focus()
+      try {
+        input.select()
+      } catch (_) {}
+    })
+  } else {
+    modal.classList.add("show")
+  }
+}
+
+function ensureChatHistorySidebar() {
+  if (!chatWidget) return
+  if (chatSidebarEl && !chatSidebarEl.querySelector("#chatHistorySearch")) {
+    try {
+      chatSidebarEl.remove()
+    } catch (_) {}
+    chatSidebarEl = null
+    chatSidebarListEl = null
+  }
+  if (chatSidebarEl) return
+  const sidebar = document.createElement("aside")
+  sidebar.className = "chat-sidebar"
+  sidebar.id = "chatSidebar"
+  sidebar.innerHTML =
+    '<button type="button" class="chat-new-btn" id="chatNewBtn">+ New chat</button>' +
+    '<input type="search" id="chatHistorySearch" class="chat-history-search" placeholder="Search chats…" autocomplete="off" aria-label="Search chats" />' +
+    '<div class="chat-history-title">Recent chats</div>' +
+    '<div class="chat-history-list" id="chatHistoryList"></div>'
+  chatWidget.appendChild(sidebar)
+  chatSidebarEl = sidebar
+  chatSidebarListEl = sidebar.querySelector("#chatHistoryList")
+  const newBtn = sidebar.querySelector("#chatNewBtn")
+  if (newBtn) newBtn.addEventListener("click", startNewChatSession)
+  const searchEl = sidebar.querySelector("#chatHistorySearch")
+  if (searchEl) {
+    searchEl.value = chatHistorySearchQuery
+    searchEl.addEventListener("input", function () {
+      chatHistorySearchQuery = String(searchEl.value || "").trim().toLowerCase()
+      renderChatHistorySidebar()
+    })
+  }
+}
+
+function renderChatHistorySidebar() {
+  ensureChatHistorySidebar()
+  if (!chatSidebarListEl) return
+  const st = loadChatHistoryState()
+  chatSidebarListEl.innerHTML = ""
+  const sorted = st.sessions.slice().sort(function (a, b) { return (b.updatedAt || 0) - (a.updatedAt || 0) })
+  const q = chatHistorySearchQuery
+  const filtered = q ? sorted.filter(function (s) { return sessionMatchesSearch(s, q) }) : sorted
+  if (filtered.length === 0) {
+    const empty = document.createElement("div")
+    empty.className = "chat-history-empty"
+    empty.textContent = q ? "No chats match your search." : "No chats yet."
+    chatSidebarListEl.appendChild(empty)
+    return
+  }
+  for (let i = 0; i < filtered.length; i++) {
+    const s = filtered[i]
+    const row = document.createElement("div")
+    row.className = "chat-history-item" + (s.id === st.activeId ? " active" : "")
+    const main = document.createElement("button")
+    main.type = "button"
+    main.className = "chat-history-item-main"
+    const dt = new Date(s.updatedAt || Date.now())
+    const tm = dt.toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })
+    main.innerHTML =
+      '<div class="chat-history-item-title">' + escapeHtml(String(s.title || "New chat")) + "</div>" +
+      '<div class="chat-history-item-time">' + escapeHtml(tm) + "</div>"
+    main.addEventListener("click", function () {
+      switchToChatSession(s.id)
+    })
+    const actions = document.createElement("div")
+    actions.className = "chat-history-item-actions"
+    const downloadBtn = document.createElement("button")
+    downloadBtn.type = "button"
+    downloadBtn.className = "chat-history-icon-btn"
+    downloadBtn.setAttribute("aria-label", "Download chat")
+    downloadBtn.setAttribute("title", "Download")
+    downloadBtn.innerHTML = ICON_CHAT_DOWNLOAD
+    downloadBtn.addEventListener("click", function (e) {
+      e.preventDefault()
+      e.stopPropagation()
+      downloadChatSession(s.id)
+    })
+    const delBtn = document.createElement("button")
+    delBtn.type = "button"
+    delBtn.className = "chat-history-icon-btn chat-history-icon-btn-danger"
+    delBtn.setAttribute("aria-label", "Delete chat")
+    delBtn.setAttribute("title", "Delete")
+    delBtn.innerHTML = ICON_CHAT_DELETE
+    delBtn.addEventListener("click", function (e) {
+      e.preventDefault()
+      e.stopPropagation()
+      deleteChatSession(s.id)
+    })
+    actions.appendChild(downloadBtn)
+    actions.appendChild(delBtn)
+    row.appendChild(main)
+    row.appendChild(actions)
+    chatSidebarListEl.appendChild(row)
+  }
+}
+
+function isChatFullscreen() {
+  return !!(chatWidget && chatWidget.classList.contains("chat-widget-fullscreen"))
+}
+
+function createChatbotTableScrollHint() {
+  const hint = document.createElement("div")
+  hint.className = "chatbot-table-scroll-hint"
+  hint.setAttribute("role", "note")
+  hint.textContent = "Please use the horizontal scroll bar to view all columns properly."
+  return hint
+}
+
+function appendChatbotTableScrollHint(container) {
+  if (!container) return null
+  const hint = createChatbotTableScrollHint()
+  container.appendChild(hint)
+  return hint
+}
+
+const CHATBOT_TABLE_EXPANDABLE_COLUMNS = new Set([
+  "Vendor Confirmation Data",
+])
+
+const CHATBOT_TABLE_ELLIPSIS_HOVER_COLUMNS = new Set([
+  "Description",
+  "Project Name",
+  "Name",
+  "Customer",
+  "Supplier",
+])
+
+const CHATBOT_TABLE_NOWRAP_COLUMNS = new Set([
+  "PO Pending Report Item ID",
+  "PO No",
+  "Project No",
+  "Proj No",
+  "Catalog No",
+  "Catalog",
+  "Quotation",
+  "Quotation No",
+  "Quote",
+  "PO Qty",
+  "Pending Qty",
+  "BOM Net Qty",
+  "Make",
+])
+
+const CHATBOT_TABLE_EXPAND_CHAR_LIMIT = 32
+
+function isChatbotTableEllipsisHoverColumn(colName) {
+  return CHATBOT_TABLE_ELLIPSIS_HOVER_COLUMNS.has(String(colName || "").trim())
+}
+
+function isChatbotTableExpandableColumn(colName) {
+  return CHATBOT_TABLE_EXPANDABLE_COLUMNS.has(String(colName || "").trim())
+}
+
+function isChatbotTableNowrapColumn(colName) {
+  return CHATBOT_TABLE_NOWRAP_COLUMNS.has(String(colName || "").trim())
+}
+
+function chatbotTableCsvEscape(value) {
+  const text = value == null ? "" : String(value)
+  if (/[",\n\r]/.test(text)) {
+    return "\"" + text.replace(/"/g, "\"\"") + "\""
+  }
+  return text
+}
+
+function downloadChatbotCsv(filename, headers, rows) {
+  const safeHeaders = Array.isArray(headers) ? headers : []
+  const safeRows = Array.isArray(rows) ? rows : []
+  const lines = []
+  if (safeHeaders.length) lines.push(safeHeaders.map(chatbotTableCsvEscape).join(","))
+  for (let i = 0; i < safeRows.length; i++) {
+    const cols = Array.isArray(safeRows[i]) ? safeRows[i] : []
+    lines.push(cols.map(chatbotTableCsvEscape).join(","))
+  }
+  const csv = "\ufeff" + lines.join("\r\n")
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" })
+  const safeName = String(filename || "export.csv").replace(/[^\w.\- ]+/g, "_")
+
+  if (typeof navigator !== "undefined" && typeof navigator.msSaveOrOpenBlob === "function") {
+    navigator.msSaveOrOpenBlob(blob, safeName)
+    return
+  }
+
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement("a")
+  a.href = url
+  a.download = safeName
+  a.rel = "noopener"
+  a.style.cssText = "position:fixed;left:-9999px;top:-9999px;"
+  const root = document.body || document.documentElement
+  root.appendChild(a)
+  if (typeof a.dispatchEvent === "function") {
+    a.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window }))
+  } else {
+    a.click()
+  }
+  root.removeChild(a)
+  setTimeout(function () {
+    URL.revokeObjectURL(url)
+  }, 1500)
+}
+
+function fillChatbotEllipsisHoverCell(cell, text) {
+  if (!cell) return
+  const str = text == null ? "" : String(text)
+  const trimmed = str.trim()
+  const display = trimmed || "-"
+  cell.replaceChildren()
+  cell.classList.remove(
+    "project-list-cell--expandable",
+    "project-list-cell--expanded",
+    "project-list-cell--nowrap",
+    "project-list-cell--report-full"
+  )
+  cell.classList.add("project-list-cell--po-ellipsis")
+  cell.textContent = display
+  cell.removeAttribute("title")
+  if (trimmed && trimmed !== "-") {
+    cell.title = trimmed
+  }
+}
+
+function fillChatbotTableCell(cell, text, colName, options) {
+  if (!cell) return
+  const str = text == null ? "" : String(text)
+  const trimmed = str.trim()
+  const emptyDisplay = options && options.emptyDisplay != null ? options.emptyDisplay : "-"
+  const display = trimmed || emptyDisplay
+
+  cell.replaceChildren()
+  cell.removeAttribute("title")
+  cell.classList.remove("project-list-cell--expandable", "project-list-cell--expanded", "project-list-cell--nowrap")
+
+  if (isChatbotTableNowrapColumn(colName)) {
+    cell.classList.add("project-list-cell--nowrap")
+    cell.textContent = display
+    return
+  }
+
+  const shouldExpand =
+    trimmed &&
+    trimmed !== emptyDisplay &&
+    isChatbotTableExpandableColumn(colName) &&
+    trimmed.length > CHATBOT_TABLE_EXPAND_CHAR_LIMIT
+
+  if (!shouldExpand) {
+    cell.textContent = display
+    return
+  }
+
+  cell.classList.add("project-list-cell--expandable")
+  const textEl = document.createElement("span")
+  textEl.className = "project-list-cell-text"
+  textEl.textContent = trimmed
+
+  const moreBtn = document.createElement("button")
+  moreBtn.type = "button"
+  moreBtn.className = "project-list-cell-more-btn"
+  moreBtn.textContent = "more"
+  moreBtn.setAttribute("aria-label", "Show full " + (colName || "text"))
+  moreBtn.setAttribute("aria-expanded", "false")
+
+  moreBtn.addEventListener("click", function (e) {
+    e.preventDefault()
+    e.stopPropagation()
+    const expanded = cell.classList.toggle("project-list-cell--expanded")
+    moreBtn.setAttribute("aria-expanded", expanded ? "true" : "false")
+    moreBtn.textContent = expanded ? "less" : "more"
+  })
+
+  cell.appendChild(textEl)
+  cell.appendChild(moreBtn)
+}
+
+function buildChatbotFixedGridTemplate(columns, widthByColumn, defaultPx) {
+  const fallback = Number.isFinite(defaultPx) && defaultPx > 0 ? Math.floor(defaultPx) : 96
+  return (Array.isArray(columns) ? columns : []).map(function (col) {
+    const raw = widthByColumn && widthByColumn[col] != null ? widthByColumn[col] : fallback
+    const w = Math.max(52, Math.floor(Number(raw)))
+    return w + "px"
+  }).join(" ")
+}
+
+function chatbotTableMinWidthPx(columns, widthByColumn, defaultPx, colGap) {
+  const fallback = Number.isFinite(defaultPx) && defaultPx > 0 ? Math.floor(defaultPx) : 96
+  const gap = Number.isFinite(colGap) && colGap >= 0 ? colGap : 6
+  const cols = Array.isArray(columns) ? columns : []
+  const sum = cols.reduce(function (acc, col) {
+    const raw = widthByColumn && widthByColumn[col] != null ? widthByColumn[col] : fallback
+    return acc + Math.max(52, Math.floor(Number(raw)))
+  }, 0)
+  return sum + Math.max(0, cols.length - 1) * gap
+}
+
+function setupChatbotDataTableGrid(table, gridTemplate, minWidthPx) {
+  if (!table || !gridTemplate) return
+  table.style.display = "grid"
+  table.style.gridTemplateColumns = gridTemplate
+  table.style.columnGap = "var(--qp-table-col-gap, 6px)"
+  table.style.width = "max-content"
+  if (minWidthPx != null && Number.isFinite(Number(minWidthPx)) && Number(minWidthPx) > 0) {
+    const px = Math.floor(Number(minWidthPx))
+    table.style.minWidth = px + "px"
+    table.style.width = px + "px"
+  } else {
+    table.style.minWidth = "max-content"
+  }
+}
+
+function markChatbotTableRowGroup(el) {
+  if (!el) return
+  el.style.display = "contents"
+}
+
+function measureChatbotTableTextWidthPx(text) {
+  const s = String(text == null ? "" : text)
+  if (!s || s === "-") return 0
+  return Math.min(380, Math.max(52, Math.ceil(s.length * 6.8) + 22))
+}
+
+function buildChatbotEffectiveColumnWidths(columns, options) {
+  const opts = options || {}
+  const baseWidths = opts.baseWidths || {}
+  const headerMinWidths = opts.headerMinWidths || {}
+  const fullDisplayMinWidths = opts.fullDisplayMinWidths || {}
+  const fullDisplayColumns = opts.fullDisplayColumns || []
+  const fullSet = fullDisplayColumns instanceof Set ? fullDisplayColumns : new Set(fullDisplayColumns)
+  const labelForColumn =
+    typeof opts.labelForColumn === "function"
+      ? opts.labelForColumn
+      : function (col) {
+          return col
+        }
+  const details = opts.details
+  const getValue = opts.getValue
+  const defaultPx = Number.isFinite(opts.defaultPx) && opts.defaultPx > 0 ? opts.defaultPx : 96
+  const out = {}
+  ;(Array.isArray(columns) ? columns : []).forEach(function (col) {
+    let w = Math.max(
+      baseWidths[col] || defaultPx,
+      headerMinWidths[col] || 0,
+      fullDisplayMinWidths[col] || 0,
+      measureChatbotTableTextWidthPx(labelForColumn(col))
+    )
+    if (fullSet.has(col) && Array.isArray(details) && typeof getValue === "function") {
+      for (let i = 0; i < details.length; i++) {
+        const measured = measureChatbotTableTextWidthPx(getValue(details[i], col))
+        if (measured > w) w = measured
+      }
+    }
+    out[col] = w
+  })
+  return out
+}
+
+function appendChatbotTableHeaderCell(parent, col, options) {
+  if (!parent) return
+  const opts = options || {}
+  const cell = document.createElement("div")
+  let cls = "project-list-cell-head"
+  if (opts.isQuoted) cls += " project-list-cell-head--quoted"
+  if (opts.isStatus) cls += " project-list-cell-head--status"
+  if (opts.extraHeadClass) cls += " " + opts.extraHeadClass
+  cell.className = cls
+  const label =
+    opts.label != null
+      ? String(opts.label)
+      : typeof opts.labelForColumn === "function"
+        ? opts.labelForColumn(col)
+        : col
+  cell.textContent = label
+  parent.appendChild(cell)
+}
+
+function fillChatbotReportCell(cell, value, colName, fullDisplayColumns) {
+  if (!cell) return
+  const col = String(colName || "").trim()
+  if (isChatbotTableEllipsisHoverColumn(col)) {
+    fillChatbotEllipsisHoverCell(cell, value)
+    return
+  }
+  const fullSet =
+    fullDisplayColumns instanceof Set ? fullDisplayColumns : new Set(fullDisplayColumns || [])
+  if (fullSet.has(colName)) {
+    cell.classList.add("project-list-cell--report-full")
+    cell.textContent = value == null || value === "" ? "-" : String(value)
+    return
+  }
+  fillChatbotTableCell(cell, value, colName)
+}
+
+window.ChatbotTableUi = window.ChatbotTableUi || {}
+window.ChatbotTableUi.createScrollHint = createChatbotTableScrollHint
+window.ChatbotTableUi.appendScrollHint = appendChatbotTableScrollHint
+window.ChatbotTableUi.isExpandableColumn = isChatbotTableExpandableColumn
+window.ChatbotTableUi.isNowrapColumn = isChatbotTableNowrapColumn
+window.ChatbotTableUi.isEllipsisHoverColumn = isChatbotTableEllipsisHoverColumn
+window.ChatbotTableUi.fillEllipsisHoverCell = fillChatbotEllipsisHoverCell
+window.ChatbotTableUi.fillCell = fillChatbotTableCell
+window.ChatbotTableUi.downloadCsv = downloadChatbotCsv
+window.ChatbotTableUi.buildFixedGridTemplate = buildChatbotFixedGridTemplate
+window.ChatbotTableUi.tableMinWidthPx = chatbotTableMinWidthPx
+window.ChatbotTableUi.setupDataTableGrid = setupChatbotDataTableGrid
+window.ChatbotTableUi.markRowGroup = markChatbotTableRowGroup
+window.ChatbotTableUi.measureTextWidthPx = measureChatbotTableTextWidthPx
+window.ChatbotTableUi.buildEffectiveColumnWidths = buildChatbotEffectiveColumnWidths
+window.ChatbotTableUi.appendHeaderCell = appendChatbotTableHeaderCell
+window.ChatbotTableUi.fillReportCell = fillChatbotReportCell
+
+/** @param {boolean} on @param {boolean|undefined} writePref when true, persist choice for next open */
+function setChatFullscreen(on, writePref) {
+  if (!chatWidget) return
+  ensureChatHistorySidebar()
+  if (on) {
+    chatWidget.classList.add("chat-widget-fullscreen")
+    document.body.classList.add("quoteplan-chat-fullscreen-open")
+    renderChatHistorySidebar()
+  } else {
+    chatWidget.classList.remove("chat-widget-fullscreen")   
+    document.body.classList.remove("quoteplan-chat-fullscreen-open")
+  }
+  if (writePref) {
+    try {
+      localStorage.setItem(FULLSCREEN_PREF_KEY, on ? "1" : "0")
+    } catch (_) {}
+  }
+  if (chatFullscreenBtn) {
+    chatFullscreenBtn.innerHTML = on ? ICON_FULLSCREEN_OFF : ICON_FULLSCREEN_ON
+    chatFullscreenBtn.setAttribute("aria-label", on ? "Exit full screen" : "Full screen")
+    chatFullscreenBtn.setAttribute("title", on ? "Exit full screen" : "Full screen")
+  }
 }
 
 /* ================================================================
@@ -146,6 +1114,12 @@ function openChat() {
   chatToggleBtn.style.display = "none"
   setUnreadCount(0)
   updateGreetingWithUsername()
+  try {
+    if (localStorage.getItem(FULLSCREEN_PREF_KEY) === "1") setChatFullscreen(true, false)
+    else setChatFullscreen(false, false)
+  } catch (_) {
+    setChatFullscreen(false, false)
+  }
   questionInput.focus()
   // Auto-scroll to bottom when chat opens (and again after layout)
   scrollToBottom()
@@ -154,9 +1128,84 @@ function openChat() {
 }
 
 function closeChat() {
+  setChatFullscreen(false, false)
   // Minimize: slide widget to the right (off-screen), show floating button
   chatWidget.classList.remove("visible")
   chatToggleBtn.style.display = "flex"
+}
+
+const CHAT_ICON_STORAGE_KEY = "quoteplan_chat_icon"
+const CHAT_ICON_DEFAULT_RIGHT = 24
+const CHAT_ICON_DEFAULT_BOTTOM = 24
+const CHAT_ICON_DRAG_THRESHOLD = 5
+const CHAT_ICON_ZOOM_MIN = 50
+const CHAT_ICON_ZOOM_MAX = 150
+const CHAT_ICON_ZOOM_DEFAULT = 100
+
+function getChatIconPrefs() {
+  try {
+    const raw = localStorage.getItem(CHAT_ICON_STORAGE_KEY)
+    if (!raw) return null
+    const p = JSON.parse(raw)
+    if (p && (p.left != null || p.top != null || (p.zoom != null && p.zoom !== CHAT_ICON_ZOOM_DEFAULT))) return p
+    return null
+  } catch (_) { return null }
+}
+
+function setChatIconPrefs(prefs) {
+  try {
+    if (!prefs || (prefs.left == null && prefs.top == null && (prefs.zoom == null || prefs.zoom === CHAT_ICON_ZOOM_DEFAULT))) {
+      localStorage.removeItem(CHAT_ICON_STORAGE_KEY)
+    } else {
+      localStorage.setItem(CHAT_ICON_STORAGE_KEY, JSON.stringify(prefs))
+    }
+  } catch (_) {}
+}
+
+/** Fallback: if draggable icon setup fails, ensure click still opens chat */
+function attachChatToggleClickFallback() {
+  if (chatToggleBtn) {
+    chatToggleBtn.addEventListener("click", function (e) {
+      e.preventDefault()
+      e.stopPropagation()
+      hideFeedbackScreen()
+      openChat()
+    })
+  }
+}
+
+function applyChatIconPositionAndZoom() {
+  if (!chatToggleBtn) return
+  const p = getChatIconPrefs()
+  const iconRect = chatToggleBtn.getBoundingClientRect()
+  const iconW = Math.max(40, Math.round(iconRect.width || 56))
+  const iconH = Math.max(40, Math.round(iconRect.height || 56))
+  const maxLeft = Math.max(0, window.innerWidth - iconW)
+  const maxTop = Math.max(0, window.innerHeight - iconH)
+  if (p && (p.left != null && p.top != null)) {
+    const safeLeft = Math.max(0, Math.min(Number(p.left) || 0, maxLeft))
+    const safeTop = Math.max(0, Math.min(Number(p.top) || 0, maxTop))
+    chatToggleBtn.style.left = safeLeft + "px"
+    chatToggleBtn.style.top = safeTop + "px"
+    chatToggleBtn.style.right = ""
+    chatToggleBtn.style.bottom = ""
+    if (safeLeft !== Number(p.left) || safeTop !== Number(p.top)) {
+      setChatIconPrefs({ left: safeLeft, top: safeTop, zoom: p.zoom })
+    }
+  } else {
+    chatToggleBtn.style.left = ""
+    chatToggleBtn.style.top = ""
+    chatToggleBtn.style.right = CHAT_ICON_DEFAULT_RIGHT + "px"
+    chatToggleBtn.style.bottom = CHAT_ICON_DEFAULT_BOTTOM + "px"
+  }
+  const zoom = (p && p.zoom != null) ? Math.max(CHAT_ICON_ZOOM_MIN, Math.min(CHAT_ICON_ZOOM_MAX, p.zoom)) : CHAT_ICON_ZOOM_DEFAULT
+  chatToggleBtn.style.setProperty("--chat-icon-zoom", zoom / 100)
+}
+
+function resetChatIconPositionAndZoom() {
+  setChatIconPrefs(null)
+  applyChatIconPositionAndZoom()
+  hideChatIconPopover()
 }
 
 function isChatOpen() {
@@ -188,6 +1237,14 @@ function showCloseChatModal() {
 
 function hideCloseChatModal() {
   if (closeChatModal) closeChatModal.classList.remove("show")
+}
+
+function showResponsibleAiModal() {
+  if (responsibleAiModal) responsibleAiModal.classList.add("show")
+}
+
+function hideResponsibleAiModal() {
+  if (responsibleAiModal) responsibleAiModal.classList.remove("show")
 }
 
 var selectedFeedbackStars = 0
@@ -229,9 +1286,9 @@ function sendFeedbackToBackend(stars) {
 function getChatbotDomainAndUsername() {
   var domainEl = document.getElementById("domain_chatbot")
   var userEl = document.getElementById("username_chatbot")
-  var domain_chatbot = (domainEl && domainEl.value) || (typeof window !== "undefined" && window.QUOTEPLAN_DOMAIN_CHATBOT) || "domain_chatbot"
-  var username_chatbot = (userEl && userEl.value) || (typeof window !== "undefined" && window.QUOTEPLAN_USERNAME_CHATBOT) || "username_chatbot"
-  return { domain_chatbot: domain_chatbot || "domain_chatbot", username_chatbot: username_chatbot || "username_chatbot" }
+  var domain_chatbot = ((domainEl && domainEl.value) || (typeof window !== "undefined" && window.QUOTEPLAN_DOMAIN_CHATBOT) || "").trim()
+  var username_chatbot = ((userEl && userEl.value) || (typeof window !== "undefined" && window.QUOTEPLAN_USERNAME_CHATBOT) || "").trim()
+  return { domain_chatbot: domain_chatbot, username_chatbot: username_chatbot }
 }
 
 function logFeedbackToLiveQa(stars) {
@@ -290,26 +1347,13 @@ function clearChat() {
   
   // Restore greeting if it doesn't exist (use current username)
   if (!messagesContainer.querySelector(".message-greeting")) {
-    const lines = getGreetingLines()
     const greetingDiv = document.createElement("div")
     greetingDiv.className = "message-greeting"
     greetingDiv.id = "greetingMessage"
-    const greetingIcon = document.createElement("div")
-    greetingIcon.className = "greeting-icon"
-    greetingIcon.id = "greetingGif"
-    const greetingImg = document.createElement("img")
-    greetingImg.src = "https://www.bacancytechnology.com/blog/wp-content/uploads/2019/08/ezgif.com-optimize-5.gif"
-    greetingImg.alt = "Welcome"
-    greetingImg.className = "greeting-gif"
-    greetingIcon.appendChild(greetingImg)
-    greetingDiv.appendChild(greetingIcon)
-    const greetingTitle = document.createElement("h2")
-    greetingTitle.textContent = lines.title
-    greetingDiv.appendChild(greetingTitle)
-    const greetingText = document.createElement("p")
-    greetingText.textContent = lines.subtitle
-    greetingDiv.appendChild(greetingText)
+    renderGreetingContent(greetingDiv)
     messagesContainer.appendChild(greetingDiv)
+  } else {
+    updateGreetingWithUsername()
   }
   
   // Clear input
@@ -321,6 +1365,20 @@ function clearChat() {
     top: 0,
     behavior: 'smooth'
   })
+  try {
+    const st = loadChatHistoryState()
+    const currentId = st.activeId
+    st.sessions = st.sessions.filter(function (s) { return s.id !== currentId })
+    const fresh = createSessionFromItems([])
+    st.sessions.unshift(fresh)
+    st.activeId = fresh.id
+    if (saveChatHistoryTimer) {
+      clearTimeout(saveChatHistoryTimer)
+      saveChatHistoryTimer = null
+    }
+    persistChatHistoryState()
+    renderChatHistorySidebar()
+  } catch (_) {}
 }
 
 function clearChatAndClose() {
@@ -334,14 +1392,171 @@ function keepChatAndClose() {
   closeChat()
 }
 
-chatToggleBtn.addEventListener("click", function () {
-  hideFeedbackScreen()
-  openChat()
-})
+/* Chat icon: click opens chat; drag moves icon; right-click shows zoom/reset popover */
+;(function setupDraggableChatIcon() {
+  if (!chatToggleBtn) return
+  try {
+    applyChatIconPositionAndZoom()
+    chatToggleBtn.setAttribute("title", "Open AI Assistant — drag to move, right-click for size & reset")
+  } catch (err) {
+    console.warn("Chat icon position/zoom restore failed:", err)
+    attachChatToggleClickFallback()
+    return
+  }
+
+  let dragStartX = 0, dragStartY = 0, startLeft = 0, startTop = 0, didDrag = false
+  let iconPopover = null
+
+  function openChatIconPopover() {
+    if (iconPopover) return
+    iconPopover = document.createElement("div")
+    iconPopover.className = "chat-icon-popover"
+    iconPopover.setAttribute("role", "dialog")
+    iconPopover.setAttribute("aria-label", "Chat icon options")
+    const p = getChatIconPrefs()
+    const zoom = (p && p.zoom != null) ? p.zoom : CHAT_ICON_ZOOM_DEFAULT
+    iconPopover.innerHTML =
+      "<div class=\"chat-icon-popover-title\">Icon position & size</div>" +
+      "<div class=\"chat-icon-popover-row\"><label>Zoom</label><input type=\"range\" min=\"" + CHAT_ICON_ZOOM_MIN + "\" max=\"" + CHAT_ICON_ZOOM_MAX + "\" value=\"" + zoom + "\" class=\"chat-icon-zoom-slider\"><span class=\"chat-icon-zoom-value\">" + zoom + "%</span></div>" +
+      "<button type=\"button\" class=\"chat-icon-reset-btn\">Reset to default</button>"
+    document.body.appendChild(iconPopover)
+    requestAnimationFrame(function () {
+      if (!iconPopover || !iconPopover.parentNode) return
+      const rect = chatToggleBtn.getBoundingClientRect()
+      const popW = iconPopover.offsetWidth || 200
+      const popH = iconPopover.offsetHeight || 120
+      let left = rect.left
+      let top = rect.top - popH - 8
+      if (left + popW > window.innerWidth - 8) left = window.innerWidth - popW - 8
+      if (left < 8) left = 8
+      if (top < 8) top = 8
+      iconPopover.style.left = left + "px"
+      iconPopover.style.top = top + "px"
+    })
+    const slider = iconPopover.querySelector(".chat-icon-zoom-slider")
+    const valueEl = iconPopover.querySelector(".chat-icon-zoom-value")
+    function applyZoom(v) {
+      const num = Math.max(CHAT_ICON_ZOOM_MIN, Math.min(CHAT_ICON_ZOOM_MAX, parseInt(v, 10)))
+      if (valueEl) valueEl.textContent = num + "%"
+      chatToggleBtn.style.setProperty("--chat-icon-zoom", num / 100)
+      const prefs = getChatIconPrefs() || {}
+      setChatIconPrefs({ left: prefs.left, top: prefs.top, zoom: num })
+    }
+    slider.addEventListener("input", function () { applyZoom(this.value) })
+    iconPopover.querySelector(".chat-icon-reset-btn").addEventListener("click", function () {
+      resetChatIconPositionAndZoom()
+    })
+    document.addEventListener("click", closePopoverOnClickOutside)
+    document.addEventListener("keydown", closePopoverOnEscape)
+  }
+
+  function hideChatIconPopover() {
+    if (!iconPopover) return
+    document.removeEventListener("click", closePopoverOnClickOutside)
+    document.removeEventListener("keydown", closePopoverOnEscape)
+    if (iconPopover.parentNode) iconPopover.parentNode.removeChild(iconPopover)
+    iconPopover = null
+  }
+  window.hideChatIconPopover = hideChatIconPopover
+
+  function closePopoverOnClickOutside(e) {
+    if (iconPopover && e.target !== chatToggleBtn && !iconPopover.contains(e.target)) hideChatIconPopover()
+  }
+  function closePopoverOnEscape(e) {
+    if (e.key === "Escape") hideChatIconPopover()
+  }
+
+  chatToggleBtn.addEventListener("contextmenu", function (e) {
+    e.preventDefault()
+    if (iconPopover) hideChatIconPopover()
+    else openChatIconPopover()
+  })
+
+  function onPointerDown(e) {
+    if (e.type === "mousedown" && e.button !== 0) return
+    didDrag = false
+    const clientX = e.clientX != null ? e.clientX : (e.touches && e.touches[0] && e.touches[0].clientX)
+    const clientY = e.clientY != null ? e.clientY : (e.touches && e.touches[0] && e.touches[0].clientY)
+    if (clientX == null || clientY == null) return
+    dragStartX = clientX
+    dragStartY = clientY
+    const rect = chatToggleBtn.getBoundingClientRect()
+    startLeft = rect.left
+    startTop = rect.top
+    chatToggleBtn.style.transition = "none"
+    window.addEventListener("mousemove", onPointerMove)
+    window.addEventListener("mouseup", onPointerUp)
+    window.addEventListener("touchmove", onPointerMove, { passive: false })
+    window.addEventListener("touchend", onPointerUp)
+  }
+  function onPointerMove(e) {
+    const clientX = e.clientX != null ? e.clientX : (e.touches[0] && e.touches[0].clientX)
+    const clientY = e.clientY != null ? e.clientY : (e.touches[0] && e.touches[0].clientY)
+    if (clientX == null) return
+    const dx = clientX - dragStartX, dy = clientY - dragStartY
+    if (!didDrag && (Math.abs(dx) > CHAT_ICON_DRAG_THRESHOLD || Math.abs(dy) > CHAT_ICON_DRAG_THRESHOLD)) didDrag = true
+    if (didDrag) {
+      if (e.cancelable) e.preventDefault()
+      const w = chatToggleBtn.offsetWidth, h = chatToggleBtn.offsetHeight
+      let newLeft = startLeft + dx, newTop = startTop + dy
+      newLeft = Math.max(0, Math.min(newLeft, window.innerWidth - w))
+      newTop = Math.max(0, Math.min(newTop, window.innerHeight - h))
+      chatToggleBtn.style.left = newLeft + "px"
+      chatToggleBtn.style.top = newTop + "px"
+      chatToggleBtn.style.right = ""
+      chatToggleBtn.style.bottom = ""
+    }
+  }
+  function onPointerUp() {
+    chatToggleBtn.style.transition = ""
+    window.removeEventListener("mousemove", onPointerMove)
+    window.removeEventListener("mouseup", onPointerUp)
+    window.removeEventListener("touchmove", onPointerMove)
+    window.removeEventListener("touchend", onPointerUp)
+    if (didDrag) {
+      const rect = chatToggleBtn.getBoundingClientRect()
+      const prefs = getChatIconPrefs() || {}
+      setChatIconPrefs({ left: Math.round(rect.left), top: Math.round(rect.top), zoom: prefs.zoom })
+    } else {
+      hideFeedbackScreen()
+      openChat()
+    }
+  }
+
+  try {
+    chatToggleBtn.addEventListener("mousedown", onPointerDown)
+    chatToggleBtn.addEventListener("touchstart", onPointerDown, { passive: true })
+    chatToggleBtn.addEventListener("click", function (e) {
+      e.preventDefault()
+      e.stopPropagation()
+    })
+  } catch (err) {
+    console.warn("Chat icon drag setup failed:", err)
+    attachChatToggleClickFallback()
+  }
+})()
 if (chatMinimizeBtn) chatMinimizeBtn.addEventListener("click", function () {
   closeChat()
 })
-if (chatCloseBtn) chatCloseBtn.addEventListener("click", showFeedbackScreen)
+if (chatFullscreenBtn) {
+  chatFullscreenBtn.innerHTML = ICON_FULLSCREEN_ON
+  chatFullscreenBtn.setAttribute("aria-label", "Full screen")
+  chatFullscreenBtn.setAttribute("title", "Full screen")
+  chatFullscreenBtn.addEventListener("click", function (e) {
+    e.preventDefault()
+    e.stopPropagation()
+    setChatFullscreen(!isChatFullscreen(), true)
+    if (questionInput) questionInput.focus()
+  })
+}
+// Close X button should immediately clear + close (no feedback/choice modal)
+if (chatCloseBtn)
+  chatCloseBtn.addEventListener("click", function (e) {
+    e.preventDefault()
+    e.stopPropagation()
+    hideFeedbackScreen()
+    clearChatAndClose()
+  })
 if (clearAndCloseBtn) clearAndCloseBtn.addEventListener("click", clearChatAndClose)
 if (keepAndCloseBtn) keepAndCloseBtn.addEventListener("click", keepChatAndClose)
 if (cancelCloseBtn) cancelCloseBtn.addEventListener("click", hideCloseChatModal)
@@ -349,19 +1564,758 @@ if (feedbackSubmitBtn) feedbackSubmitBtn.addEventListener("click", onFeedbackSub
 if (feedbackSkipBtn) feedbackSkipBtn.addEventListener("click", onFeedbackSkip)
 setupFeedbackStars()
 
+let chatMenuDropdownEl = null
+
+function hideChatMenuDropdown() {
+  if (!chatMenuDropdownEl) return
+  if (chatMenuDropdownEl.parentNode) chatMenuDropdownEl.parentNode.removeChild(chatMenuDropdownEl)
+  chatMenuDropdownEl = null
+  document.removeEventListener("click", onGlobalClickCloseMenu)
+}
+
+function onGlobalClickCloseMenu(e) {
+  if (!chatMenuDropdownEl) return
+  if (e.target === chatMenuBtn || (chatMenuBtn && chatMenuBtn.contains(e.target))) return
+  if (!chatMenuDropdownEl.contains(e.target)) hideChatMenuDropdown()
+}
+
+const PROJECT_MENU_ACTION_GUIDES = {
+  // "project-create": {
+  //   title: "Create Project from Scratch",
+  //   successHint: "Creates a brand-new project in QuotePlan with the name and customer you provide.",
+  //   formatHint: "Format: Create project name: <project name>, customer: <customer name>.",
+  //   samplePrompt: "Create project name: Plant Upgrade 2026, customer: Reliance Industries.",
+  // },
+  // "project-copy": {
+  //   title: "Create Project by Copy",
+  //   successHint: "Copies an existing project (by id) into a new project with your chosen name and customer.",
+  //   formatHint: "Format: Copy project id: <id>, new project name: <name>, customer: <customer name>.",
+  //   samplePrompt:
+  //     "Copy project id: 190, new project name: Plant Upgrade 2026 - Rev 2, customer: Reliance Industries.",
+  // },
+  "project-count-quoted": {
+    title: "Number of Quoted Projects",
+    successHint: "Returns how many projects are in quotation status. Add dates to narrow the count; omit dates to count all quoted projects.",
+    prompts: [
+      { label: "All quoted projects (no date filter)", text: "How many quoted projects?" },
+      { label: "Quoted projects between dates", text: "How many quoted projects between 2026-01-01 and 2026-03-31?" },
+    ],
+  },
+  "project-count-quoted-customer": {
+    title: "Quoted Projects by Customer",
+    successHint: "Count quoted projects for one customer. You can add a date range or leave it open.",
+    prompts: [
+      { label: "By customer (all dates)", text: "How many quoted projects for customer Reliance Industries?" },
+      { label: "By customer and date range", text: "How many quoted projects for customer Reliance Industries between 2026-01-01 and 2026-03-31?" },
+    ],
+  },
+  "project-count-active": {
+    title: "Number of Active Projects",
+    successHint: "Returns how many projects are active. Add dates to narrow the count; omit dates for all active projects.",
+    prompts: [
+      { label: "All active projects (no date filter)", text: "How many active projects?" },
+      { label: "Active projects between dates", text: "How many active projects between 2026-01-01 and 2026-03-31?" },
+    ],
+  },
+  "project-lookup": {
+    title: "All Details of a Specific Project",
+    successHint: "Fetches the full project record from QuotePlan.",
+    formatHint: "Use project number or quotation number.",
+    prompts: [
+      { label: "By project number", text: "Show all project details for project no 4675." },
+      { label: "By quotation number", text: "Show all project details for quotation QUO-2026-0042." },
+    ],
+  },
+  "project-pnl": {
+    title: "Project P&L — Quoted vs Actual Cost",
+    successHint: "Shows quoted cost compared with actual cost (and current cost) for one project.",
+    formatHint: "Use project number or quotation number.",
+    prompts: [
+      { label: "By project number", text: "Show P&L for project PR-2026-0042." },
+      { label: "By quotation number", text: "Show P&L for quotation QUO-2026-0042." },
+      { label: "Quoted vs actual wording", text: "Show quoted cost vs actual cost for project 4675." },
+    ],
+  },
+  "project-pnl-detail": {
+    title: "Detailed Project P&L",
+    successHint: "Material, labor, and expense breakdown with quoted, current, and actual values.",
+    formatHint: "Use project number or quotation number.",
+    prompts: [
+      { label: "Detailed P&L by project number", text: "Show detailed P&L for project no 4675." },
+      { label: "Detailed P&L by quotation", text: "Show detailed P&L for quotation QUO-2026-0042." },
+    ],
+  },
+  "project-due-date": {
+    title: "Projects Due by a Specific Date",
+    successHint: "Lists projects whose due date falls on or before the date you specify.",
+    formatHint: "Format: Show projects due by <YYYY-MM-DD>.",
+    samplePrompt: "Show projects due by 2026-06-30.",
+  },
+  "project-lookup-name": {
+    title: "Project Name by Number or Quotation",
+    successHint: "Looks up only the display name when you have a project or quotation reference.",
+    formatHint: "Format: What is the name of project by <project no or quotation no>?",
+    prompts: [
+      { label: "By project number", text: "What is the name of project by project no 4675?" },
+      { label: "By quotation number", text: "What is the name of project by quotation QUO-2026-0042?" },
+    ],
+  },
+  "project-graph": {
+    title: "Project Graphs & Charts",
+    successHint:
+      "Bar counts by status, month-wise trends (stacked when you name several statuses), and pipeline mix across quotation, active, complete, hold, lost order, cancelled, and enquiry.",
+    formatHint: "Include words like graph, chart, bar, or trend. Add a date range and status filter as needed.",
+    prompts: [
+      { label: "Count by status (date range)", text: "Show project graph for status active between 2026-01-01 to 2026-03-31." },
+      { label: "Status distribution", text: "Show status distribution graph for my projects between 2026-01-01 and 2026-03-31." },
+      { label: "P&L bar chart for one project", text: "Show P&L bar graph for project PR-2026-0042." },
+    ],
+  },
+  "project-list": {
+    title: "Project List (Status & Dates)",
+    successHint: "Returns a filterable table of project records.",
+    formatHint: "Combine status filter with an optional date range.",
+    prompts: [
+      { label: "By date range only", text: "Show list of projects between 2026-01-01 and 2026-03-31." },
+      { label: "By status and date range", text: "Show project list for status active and quotation between 2026-01-01 to 2026-03-31." },
+      { label: "Multiple statuses — last N months", text: "Show quotation, active, complete projects last 3 months." },
+    ],
+  },
+  "item-catalog-projects": {
+    title: "Item Used in Which Projects",
+    successHint: "Lists every project that uses a given catalog / BOM item code.",
+    formatHint: "Format: Show projects using catalog item <catalog code>.",
+    samplePrompt: "Show projects using catalog item CAT-10045.",
+  },
+  "po-pending-list": {
+    title: "Purchase Orders — Pending PO list",
+    successHint:
+      "Lists purchase orders with pending items (active or partially received state). Filter by date range, PO number, project, or vendor.",
+    prompts: [
+      { label: "By date range", text: "Show pending POs between 2026-01-01 and 2026-03-31." },
+      { label: "By PO number", text: "Show pending POs for PO no PO-12345." },
+      { label: "By project", text: "Show pending POs for project no P-1001." },
+      { label: "By vendor", text: "Show pending POs for vendor Rexel." },
+    ],
+  },
+  "po-partial-received": {
+    title: "Purchase Orders — Partially received POs",
+    successHint: "Lists POs in partially received status. Filter by date range, PO number, project, or vendor.",
+    prompts: [
+      { label: "By date range", text: "Show partially received POs between 2026-01-01 and 2026-03-31." },
+      { label: "By PO number", text: "Show partially received POs for PO no PO-12345." },
+      { label: "By project", text: "Show partially received POs for project no 4642." },
+      { label: "By vendor", text: "Show partially received POs for vendor Rexel." },
+    ],
+  },
+  "po-pending-items": {
+    title: "Purchase Orders — Pending PO items",
+    successHint: "Shows line items still pending on purchase orders. Filter by date range, PO number, project, or vendor.",
+    prompts: [
+      { label: "By date range", text: "Show pending PO items between 2026-01-01 and 2026-03-31." },
+      { label: "By PO number", text: "What items are pending for PO no PO-12345?" },
+      { label: "By project", text: "What items are pending for project no P-1001?" },
+      { label: "By vendor", text: "Show pending PO items for vendor Rexel." },
+    ],
+  },
+  "agent-capabilities": {
+    title: "Agent Mode Capabilities",
+    intro:
+      "In Agent Mode, Eva connects to QuotePlan to run real actions—not only answers from your documentation. Open the menu (☰) for task-specific prompts under Project and Purchase Orders.",
+    capabilitySections: [
+      {
+        subtitle: "Project",
+        items: [
+          "Create a new project from scratch (name + customer).",
+          "Create a project by copying an existing one (project id + new name + customer).",
+          "Count quoted or active projects (with or without a date range).",
+          "Count quoted projects for a specific customer.",
+          "Project graphs and charts (status counts, month-wise trends, status distribution, P&L chart).",
+          "All details of a project (by project no or quotation no).",
+          "Project name lookup by project or quotation number.",
+          "Projects due by a specific date.",
+          "Filtered project list by status and date range.",
+          "Which projects use a catalog / BOM item.",
+          "Project P&L — quoted vs actual cost (summary and detailed breakdown).",
+        ],
+      },
+      {
+        subtitle: "Purchase Orders",
+        items: [
+          "Pending PO list — filter by date range, PO number, project, or vendor.",
+          "Partially received POs — filter by date range, PO number, project, or vendor.",
+          "Pending PO items — filter by date range, PO number, project, or vendor.",
+        ],
+      },
+      {
+        subtitle: "Tips",
+        items: [
+          "Use the ☰ menu to pick a task; each option shows example prompts you can copy.",
+          "For charts, include words like graph, chart, bar, or trend in your message.",
+          "Documentation and how-to questions work in Chat mode; data actions work in Agent mode.",
+        ],
+      },
+    ],
+    formatHint:
+      "Quick keywords: create, copy, how many, list, lookup, graph, chart, P&L, pending PO, partially received, catalog item, due date, customer.",
+  },
+}
+
+const CHAT_MENU_OVERVIEW = {
+  action: "agent-capabilities",
+  label: "Agent Mode Capabilities",
+}
+
+const CHAT_MENU_SECTIONS = [
+  {
+    id: "project",
+    label: "Project",
+    icon: "P",
+    groups: [
+      {
+        heading: "Create",
+        items: [
+          { action: "project-create", label: "Create from scratch" },
+          { action: "project-copy", label: "Create by copying a project" },
+        ],
+      },
+      {
+        heading: "Counts & graphs",
+        items: [
+          { action: "project-count-quoted", label: "No. of quoted projects" },
+          { action: "project-count-quoted-customer", label: "Quoted projects by customer" },
+          { action: "project-count-active", label: "No. of active projects" },
+          { action: "project-graph", label: "Project graphs & charts" },
+        ],
+      },
+      {
+        heading: "Lookup & lists",
+        items: [
+          { action: "project-lookup", label: "All details of a project" },
+          { action: "project-lookup-name", label: "Project name by no / quotation" },
+          { action: "project-due-date", label: "Projects due by date" },
+          { action: "project-list", label: "Project list (status & dates)" },
+          { action: "item-catalog-projects", label: "Item used in which projects" },
+        ],
+      },
+      {
+        heading: "P&L",
+        items: [
+          { action: "project-pnl", label: "P&L — quoted vs actual" },
+          { action: "project-pnl-detail", label: "Detailed project P&L" },
+        ],
+      },
+    ],
+  },
+  {
+    id: "po",
+    label: "Purchase Orders",
+    icon: "O",
+    groups: [
+      {
+        items: [
+          { action: "po-pending-list", label: "Pending PO list" },
+          { action: "po-partial-received", label: "Partially received POs" },
+          { action: "po-pending-items", label: "Pending PO items" },
+        ],
+      },
+    ],
+  },
+]
+
+function appendMenuTaskGuidePrompts(section, guide) {
+  const promptRows = Array.isArray(guide.prompts) ? guide.prompts : []
+  if (promptRows.length) {
+    const sampleLabel = document.createElement("div")
+    sampleLabel.className = "menu-task-guide-sample-label"
+    sampleLabel.textContent = "Try these prompts"
+    section.appendChild(sampleLabel)
+    for (let i = 0; i < promptRows.length; i++) {
+      const row = promptRows[i]
+      if (!row || !row.text) continue
+      const block = document.createElement("div")
+      block.className = "menu-task-guide-prompt-block"
+      if (row.label) {
+        const rowLabel = document.createElement("div")
+        rowLabel.className = "menu-task-guide-prompt-label"
+        rowLabel.textContent = row.label
+        block.appendChild(rowLabel)
+      }
+      const sample = document.createElement("pre")
+      sample.className = "menu-task-guide-sample"
+      sample.textContent = row.text
+      block.appendChild(sample)
+      section.appendChild(block)
+    }
+    return
+  }
+  if (!guide.samplePrompt) return
+  const sampleLabel = document.createElement("div")
+  sampleLabel.className = "menu-task-guide-sample-label"
+  sampleLabel.textContent = "Try this prompt"
+  section.appendChild(sampleLabel)
+  const sample = document.createElement("pre")
+  sample.className = "menu-task-guide-sample"
+  sample.textContent = guide.samplePrompt
+  section.appendChild(sample)
+}
+
+function buildChatMenuMobileHtml(sections) {
+  let html = '<div class="chat-menu-mobile-head">Agent actions</div><div class="chat-menu-mobile-list">'
+  if (CHAT_MENU_OVERVIEW && CHAT_MENU_OVERVIEW.action) {
+    html +=
+      '<button type="button" class="chat-menu-mobile-item chat-menu-mobile-item--capabilities" data-menu-action="' +
+      CHAT_MENU_OVERVIEW.action +
+      '">' +
+      CHAT_MENU_OVERVIEW.label +
+      "</button>"
+  }
+  for (let s = 0; s < sections.length; s++) {
+    const section = sections[s]
+    const groups = section.groups || []
+    for (let g = 0; g < groups.length; g++) {
+      const group = groups[g]
+      if (group.heading) {
+        html +=
+          '<div class="chat-menu-mobile-section">' +
+          section.label +
+          " — " +
+          group.heading +
+          "</div>"
+      } else if (g === 0) {
+        html += '<div class="chat-menu-mobile-section">' + section.label + "</div>"
+      }
+      const items = group.items || []
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i]
+        html +=
+          '<button type="button" class="chat-menu-mobile-item" data-menu-action="' +
+          item.action +
+          '">' +
+          item.label +
+          "</button>"
+      }
+    }
+  }
+  html += "</div>"
+  return html
+}
+
+function buildChatMenuDesktopHtml(sections) {
+  let html = ""
+  if (CHAT_MENU_OVERVIEW && CHAT_MENU_OVERVIEW.action) {
+    html +=
+      '<button type="button" class="chat-menu-item chat-menu-item-capabilities" data-menu-action="' +
+      CHAT_MENU_OVERVIEW.action +
+      '">' +
+      '  <span class="chat-menu-item-icon">★</span>' +
+      "  <span>" +
+      CHAT_MENU_OVERVIEW.label +
+      "</span>" +
+      "</button>"
+  }
+  for (let s = 0; s < sections.length; s++) {
+    const section = sections[s]
+    const groups = section.groups || []
+    let submenuHtml = ""
+    for (let g = 0; g < groups.length; g++) {
+      const group = groups[g]
+      if (group.heading) {
+        submenuHtml += '<div class="chat-submenu-section">' + group.heading + "</div>"
+      }
+      const items = group.items || []
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i]
+        submenuHtml +=
+          '<button type="button" class="chat-menu-item chat-submenu-item" data-menu-action="' +
+          item.action +
+          '">' +
+          item.label +
+          "</button>"
+      }
+    }
+    html +=
+      '<div class="chat-menu-item chat-menu-item-parent" data-menu-parent="' +
+      section.id +
+      '">' +
+      '  <span class="chat-menu-item-icon">' +
+      (section.icon || "") +
+      "</span>" +
+      "  <span>" +
+      section.label +
+      "</span>" +
+      '  <span class="chat-menu-item-caret">›</span>' +
+      '  <div class="chat-submenu-dropdown" data-menu-submenu="' +
+      section.id +
+      '">' +
+      submenuHtml +
+      "  </div>" +
+      "</div>"
+  }
+  return html
+}
+
+function showProjectTaskGuideFromMenu(action) {
+  if (!messagesContainer) return
+  const guide = PROJECT_MENU_ACTION_GUIDES[action]
+  if (!guide) return
+
+  const wrapper = document.createElement("div")
+  wrapper.className = "message bot-message"
+  const body = document.createElement("div")
+  body.className = "message-body"
+  const section = document.createElement("div")
+  section.className = "answer-section menu-task-guide"
+
+  const title = document.createElement("h3")
+  title.textContent = guide.title
+  section.appendChild(title)
+
+  const capBlocks = guide.capabilitySections
+  if (capBlocks && capBlocks.length) {
+    if (guide.intro) {
+      const intro = document.createElement("p")
+      intro.className = "menu-task-guide-text"
+      intro.textContent = guide.intro
+      section.appendChild(intro)
+    }
+    for (let i = 0; i < capBlocks.length; i++) {
+      const block = capBlocks[i]
+      const sub = document.createElement("h4")
+      sub.className = "menu-task-guide-subtitle"
+      sub.textContent = block.subtitle || ""
+      section.appendChild(sub)
+      const ul = document.createElement("ul")
+      ul.className = "menu-task-guide-list"
+      const items = block.items || []
+      for (let j = 0; j < items.length; j++) {
+        const li = document.createElement("li")
+        li.textContent = items[j]
+        ul.appendChild(li)
+      }
+      section.appendChild(ul)
+    }
+  } else if (guide.successHint) {
+    const info = document.createElement("p")
+    info.className = "menu-task-guide-text"
+    info.textContent = guide.successHint
+    section.appendChild(info)
+  }
+
+  if (guide.formatHint) {
+    const format = document.createElement("div")
+    format.className = "menu-task-guide-format"
+    format.textContent = guide.formatHint
+    section.appendChild(format)
+  }
+
+  appendMenuTaskGuidePrompts(section, guide)
+
+  body.appendChild(section)
+  wrapper.appendChild(body)
+  messagesContainer.appendChild(wrapper)
+
+  try {
+    wrapper.scrollIntoView({ behavior: "smooth", block: "center" })
+  } catch (_) {
+    scrollToBottom()
+  }
+}
+
+function ensureChatMenuDropdown() {
+  if (chatMenuDropdownEl) return chatMenuDropdownEl
+  if (!chatWidget) return null
+  const menuHost = (chatMenuBtn && chatMenuBtn.parentElement) || chatWidget.querySelector(".chat-header")
+  if (!menuHost) return null
+  const dropdown = document.createElement("div")
+  dropdown.className = "chat-menu-dropdown"
+  const widgetWidth = chatWidget && chatWidget.getBoundingClientRect
+    ? Number(chatWidget.getBoundingClientRect().width) || 0
+    : 0
+  const viewportCompact =
+    typeof window !== "undefined" &&
+    !!window.matchMedia &&
+    window.matchMedia("(max-width: 820px)").matches
+  // Use compact panel when either viewport is small OR widget itself is narrow.
+  const isCompactMenu = viewportCompact || (widgetWidth > 0 && widgetWidth <= 620)
+  if (isCompactMenu) {
+    dropdown.classList.add("chat-menu-dropdown--mobile")
+    dropdown.innerHTML = buildChatMenuMobileHtml(CHAT_MENU_SECTIONS)
+    chatWidget.appendChild(dropdown)
+  } else {
+    dropdown.innerHTML = buildChatMenuDesktopHtml(CHAT_MENU_SECTIONS)
+    menuHost.appendChild(dropdown)
+  }
+  chatMenuDropdownEl = dropdown
+  dropdown.querySelectorAll("[data-menu-action]").forEach(function (btn) {
+    btn.addEventListener("click", function (e) {
+      e.preventDefault()
+      e.stopPropagation()
+      const action = btn.getAttribute("data-menu-action")
+      hideChatMenuDropdown()
+      showProjectTaskGuideFromMenu(action)
+      if (action === "project-create") focusOrOpenProjectCtaFromMenu()
+      else if (action === "project-copy") focusOrOpenCopyProjectFormFromMenu()
+      else if (action === "project-graph") focusOrOpenProjectGraphFromMenu()
+    })
+  })
+  document.addEventListener("click", onGlobalClickCloseMenu)
+  return dropdown
+}
+
+function showProjectChoiceCardFromMenu() {
+  if (!messagesContainer) return
+  // Reuse existing choice card if already present
+  let card = messagesContainer.querySelector(".project-choice-card")
+  if (card) {
+    try {
+      card.scrollIntoView({ behavior: "smooth", block: "center" })
+    } catch (_) {
+      scrollToBottom()
+    }
+    return
+  }
+  const wrapper = document.createElement("div")
+  wrapper.className = "message bot-message"
+  const body = document.createElement("div")
+  body.className = "message-body"
+  const section = document.createElement("div")
+  section.className = "answer-section project-choice-card"
+  const title = document.createElement("h3")
+  title.textContent = "Project options"
+  section.appendChild(title)
+  const intro = document.createElement("p")
+  intro.textContent = "Choose how you want to create the Project:"
+  section.appendChild(intro)
+  const actions = document.createElement("div")
+  actions.className = "project-choice-actions"
+
+  const freshBtn = document.createElement("button")
+  freshBtn.type = "button"
+  freshBtn.className = "project-choice-btn primary"
+  freshBtn.textContent = "Create Project"
+  const copyBtn = document.createElement("button")
+  copyBtn.type = "button"
+  copyBtn.className = "project-choice-btn secondary"
+  copyBtn.textContent = "Copy and Create Project"
+  const graphBtn = document.createElement("button")
+  graphBtn.type = "button"
+  graphBtn.className = "project-choice-btn secondary"
+  graphBtn.textContent = "Project Graphs"
+
+  actions.appendChild(freshBtn)
+  actions.appendChild(copyBtn)
+  actions.appendChild(graphBtn)
+  section.appendChild(actions)
+  body.appendChild(section)
+  wrapper.appendChild(body)
+  messagesContainer.appendChild(wrapper)
+
+  freshBtn.addEventListener("click", function () {
+    focusOrOpenProjectCtaFromMenu()
+  })
+  copyBtn.addEventListener("click", function () {
+    focusOrOpenCopyProjectFormFromMenu()
+  })
+  graphBtn.addEventListener("click", function () {
+    focusOrOpenProjectGraphFromMenu()
+  })
+
+  try {
+    wrapper.scrollIntoView({ behavior: "smooth", block: "center" })
+  } catch (_) {
+    scrollToBottom()
+  }
+}
+
+function removeExistingProjectForms() {
+  if (!messagesContainer) return
+  const selectors = [".project-form", ".project-copy-form", ".project-graphs-form"]
+  selectors.forEach(function (sel) {
+    const nodes = messagesContainer.querySelectorAll(sel)
+    nodes.forEach(function (node) {
+      const wrapper = node.closest(".message")
+      if (wrapper && wrapper.parentNode) wrapper.parentNode.removeChild(wrapper)
+      else if (node.parentNode) node.parentNode.removeChild(node)
+    })
+  })
+}
+
+function focusOrOpenProjectCtaFromMenu() {
+  if (!messagesContainer) return
+  removeExistingProjectForms()
+
+  const wrapper = document.createElement("div")
+  wrapper.className = "message bot-message"
+  const body = document.createElement("div")
+  body.className = "message-body"
+  const container = document.createElement("div")
+  body.appendChild(container)
+  wrapper.appendChild(body)
+  messagesContainer.appendChild(wrapper)
+
+  if (window.ChatbotProject && typeof window.ChatbotProject.renderProjectForm === "function") {
+    window.ChatbotProject.renderProjectForm(container)
+  }
+
+  try {
+    wrapper.scrollIntoView({ behavior: "smooth", block: "center" })
+  } catch (_) {
+    scrollToBottom()
+  }
+}
+
+function isCopyProjectFeatureEnabled() {
+  return !(
+    window.ChatbotProject &&
+    typeof window.ChatbotProject.isCopyProjectEnabled === "function" &&
+    !window.ChatbotProject.isCopyProjectEnabled()
+  )
+}
+
+function getCopyProjectUnavailableMessage() {
+  if (
+    window.ChatbotProject &&
+    typeof window.ChatbotProject.getCopyProjectUnavailableMessage === "function"
+  ) {
+    return window.ChatbotProject.getCopyProjectUnavailableMessage()
+  }
+  return "Copy and Create Project is coming soon. Please use Create Project for now."
+}
+
+function showCopyProjectUnavailableMessage() {
+  if (!messagesContainer) return
+  addMessage(getCopyProjectUnavailableMessage(), false, false)
+  if (typeof scrollToBottom === "function") scrollToBottom()
+}
+
+function focusOrOpenCopyProjectFormFromMenu() {
+  if (!messagesContainer) return
+  if (!isCopyProjectFeatureEnabled()) {
+    showCopyProjectUnavailableMessage()
+    return
+  }
+  removeExistingProjectForms()
+
+  const wrapper = document.createElement("div")
+  wrapper.className = "message bot-message"
+  const body = document.createElement("div")
+  body.className = "message-body"
+  const container = document.createElement("div")
+  body.appendChild(container)
+  wrapper.appendChild(body)
+  messagesContainer.appendChild(wrapper)
+
+  if (window.ChatbotProject && typeof window.ChatbotProject.renderCopyProjectForm === "function") {
+    window.ChatbotProject.renderCopyProjectForm(container)
+  }
+
+  try {
+    wrapper.scrollIntoView({ behavior: "smooth", block: "center" })
+  } catch (_) {
+    scrollToBottom()
+  }
+}
+
+function focusOrOpenProjectGraphFromMenu() {
+  if (!messagesContainer) return
+  removeExistingProjectForms()
+
+  const wrapper = document.createElement("div")
+  wrapper.className = "message bot-message"
+  const body = document.createElement("div")
+  body.className = "message-body"
+  const container = document.createElement("div")
+  body.appendChild(container)
+  wrapper.appendChild(body)
+  messagesContainer.appendChild(wrapper)
+
+  if (window.ChatbotProject && typeof window.ChatbotProject.renderProjectGraphsForm === "function") {
+    window.ChatbotProject.renderProjectGraphsForm(container)
+  } else {
+    addMessage("Project Graphs form is not available right now.", false, false)
+  }
+
+  try {
+    wrapper.scrollIntoView({ behavior: "smooth", block: "center" })
+  } catch (_) {
+    scrollToBottom()
+  }
+}
+
+function focusOrOpenPoCtaFromMenu() {
+  if (!messagesContainer) return
+  const cta = messagesContainer.querySelector(".po-cta")
+  if (!cta) {
+    addMessage("Create PO option will appear here when your question is about creating a PO.", false, false)
+    return
+  }
+  const btn = cta.querySelector(".po-cta-button")
+  if (btn) {
+    try {
+      btn.click()
+    } catch (_) {}
+  }
+  cta.classList.add("po-cta-highlight")
+  try {
+    cta.scrollIntoView({ behavior: "smooth", block: "center" })
+  } catch (_) {
+    scrollToBottom()
+  }
+}
+
+if (chatMenuBtn) {
+  chatMenuBtn.addEventListener("click", function (e) {
+    e.preventDefault()
+    e.stopPropagation()
+    if (chatMenuDropdownEl) {
+      hideChatMenuDropdown()
+      return
+    }
+    ensureChatMenuDropdown()
+  })
+}
+
 // Close modal when clicking outside (but keep it inside chatbot)
 if (closeChatModal) closeChatModal.addEventListener("click", function (e) {
   if (e.target === closeChatModal) hideCloseChatModal()
 })
+if (responsibleAiCloseBtn) responsibleAiCloseBtn.addEventListener("click", hideResponsibleAiModal)
+if (responsibleAiModal) responsibleAiModal.addEventListener("click", function (e) {
+  if (e.target === responsibleAiModal) hideResponsibleAiModal()
+})
+if (chatWidget) {
+  chatWidget.addEventListener("click", function (e) {
+    const target = e.target && e.target.closest ? e.target.closest("[data-responsible-ai-trigger]") : null
+    if (!target) return
+    e.preventDefault()
+    showResponsibleAiModal()
+  })
+}
 
 // Close feedback screen or modal with Escape key
 document.addEventListener("keydown", function (e) {
   if (e.key !== "Escape") return
+  if (responsibleAiModal && responsibleAiModal.classList.contains("show")) {
+    hideResponsibleAiModal()
+    return
+  }
   if (feedbackScreen && !feedbackScreen.hasAttribute("hidden")) {
     hideFeedbackScreen()
     return
   }
-  if (closeChatModal && closeChatModal.classList.contains("show")) hideCloseChatModal()
+  if (closeChatModal && closeChatModal.classList.contains("show")) {
+    hideCloseChatModal()
+    return
+  }
+  const renameModal = document.getElementById("chatRenameModal")
+  if (renameModal && renameModal.classList.contains("show")) {
+    hideRenameChatModal()
+    return
+  }
+  if (chatWidget && chatWidget.classList.contains("chat-widget-fullscreen")) {
+    setChatFullscreen(false, true)
+  }
 })
 
 /* ================================================================
@@ -445,7 +2399,7 @@ function makeUrlsClickable(html) {
  * - **bold**, *italic*, __italic__, `code`
  * - Bullet lists: - or • (optional leading space)
  * - Numbered lists: 1. 2. 3. and sub-numbering 1.1 1.2 2.1
- * - Paragraph spacing, links, clean layout
+ * - ParaGraph spacing, links, clean layout
  */
 function formatMessage(text) {
   const safe = safeForHtml(String(text || ""))
@@ -456,6 +2410,7 @@ function formatMessage(text) {
   let i = 0
   let lastWasHeading = false
   let lastWasStep = false
+  let lastWasList = false
   function getIndent(s) {
     var m = (s || "").match(/^(\s+)/)
     return m ? m[1].length : 0
@@ -470,7 +2425,7 @@ function formatMessage(text) {
       var nextLine = lines[i + 1]
       var nextTrimmed = (nextLine != null ? nextLine.trim() : "")
       var nextIsList = nextTrimmed && (getIndent(nextLine || "") >= 2 || /^[-•]\s+\S/.test(nextTrimmed))
-      if (lastWasStep && nextIsList) { i++; continue }
+      if ((lastWasStep || lastWasList) && nextIsList) { i++; continue }
       fragments.push("\n\n")
       i++
       continue
@@ -479,6 +2434,8 @@ function formatMessage(text) {
     if (/^##\s+.+/.test(trimmed)) {
       fragments.push('<p class="answer-intro">' + trimmed.replace(/^##\s+/, "") + "</p>")
       lastWasHeading = true
+      lastWasStep = false
+      lastWasList = false
       i++
       continue
     }
@@ -486,6 +2443,8 @@ function formatMessage(text) {
     if (/^###\s+.+/.test(trimmed)) {
       fragments.push('<p class="answer-subhead">' + trimmed.replace(/^###\s+/, "") + "</p>")
       lastWasHeading = true
+      lastWasStep = false
+      lastWasList = false
       i++
       continue
     }
@@ -493,11 +2452,14 @@ function formatMessage(text) {
     if (trimmed.length < 120 && trimmed.endsWith(":") && !/^\d+\.?\s/.test(trimmed) && !/^[-•]\s/.test(trimmed)) {
       fragments.push('<p class="answer-subhead answer-section-head">' + trimmed + "</p>")
       lastWasHeading = true
+      lastWasStep = false
+      lastWasList = false
       i++
       continue
     }
     lastWasHeading = false
     lastWasStep = false
+    lastWasList = false
     // Bullet list (- or •, allow leading space)
     if (/^\s*[-•]\s+\S/.test(line) || (/^[-•]\s+/.test(trimmed) && trimmed.length > 1)) {
       lastWasHeading = false
@@ -512,6 +2474,7 @@ function formatMessage(text) {
       if (items.length) {
         const lis = items.map((t) => "<li>" + t + "</li>").join("")
         fragments.push('<ul class="answer-list">' + lis + "</ul>")
+        lastWasList = true
       }
       continue
     }
@@ -532,6 +2495,7 @@ function formatMessage(text) {
         }).join("")
         fragments.push(block)
         lastWasStep = true
+        lastWasList = false
       }
       continue
     }
@@ -585,11 +2549,12 @@ function formatMessage(text) {
         }
         while (openLevel > 0) { ulParts.push("</ul>"); openLevel-- }
         fragments.push('<div class="answer-indent">' + ulParts.join("") + "</div>")
+        lastWasList = true
       }
       continue
     }
 
-    // Plain paragraph line (keep newline for later \n -> <br>)
+    // Plain paraGraph line (keep newline for later \n -> <br>)
     lastWasHeading = false
     fragments.push(line + "\n")
     i++
@@ -605,12 +2570,16 @@ function formatMessage(text) {
   full = full.replace(/`([^`]+)`/g, "<code class=\"answer-inline-code\">$1</code>")
   // URLs → clickable links (new tab)
   full = makeUrlsClickable(full)
-  // Line breaks (double \n → paragraph break for spacing)
+  // Line breaks (double \n → paraGraph break for spacing)
   full = full.replace(/\n\n+/g, "<br><br>").replace(/\n/g, "<br>")
   // Remove double br between step and list/indent (no extra gap after answer-step)
   full = full.replace(/<\/p><br><br><ul class="answer-list"/g, '</p><ul class="answer-list"')
   full = full.replace(/<\/p><br><br><div class="answer-indent"/g, '</p><div class="answer-indent"')
   full = full.replace(/<\/p><br><br><p class="answer-step"/g, '</p><p class="answer-step"')
+  // Also guard single <br> variants from mixed backend/frontend whitespace.
+  full = full.replace(/<\/p><br><ul class="answer-list"/g, '</p><ul class="answer-list"')
+  full = full.replace(/<\/p><br><div class="answer-indent"/g, '</p><div class="answer-indent"')
+  full = full.replace(/<\/p><br><p class="answer-step"/g, '</p><p class="answer-step"')
   return full
 }
 
@@ -878,6 +2847,7 @@ function addMessage(text, isUser = false, useTyping = false) {
     // Start typing animation
     typeText(contentDiv, text, TYPING.baseSpeed, () => {
       scrollToBottom()
+      scheduleSaveChatHistory()
     })
   } else {
     // User messages or non-typing messages show immediately
@@ -890,6 +2860,7 @@ function addMessage(text, isUser = false, useTyping = false) {
 
   if (isUser) conversationCount++
   if (!isUser && (!isChatOpen() || !isPageVisible())) incrementUnreadCount()
+  scheduleSaveChatHistory()
 }
 
 /* ================================================================
@@ -898,6 +2869,37 @@ function addMessage(text, isUser = false, useTyping = false) {
 let loadingLongWaitTimeoutId = null
 /** Safety timer: force-remove loading if fetch never resolves (so refresh always recovers). */
 let loadingSafetyTimerId = null
+
+function startLoadingStatusSequence() {
+  const statusSteps = [
+    { delayMs: 4000, text: "Analyzing your request and identifying key details..." },
+    { delayMs: 5000, text: "Searching trusted sources and relevant context..." },
+    { delayMs: 6000, text: "Reasoning through the best answer for you..." },
+    { delayMs: 7000, text: "Finalizing a clear and accurate response..." }
+  ]
+  let stepIndex = 0
+
+  const runNextStep = () => {
+    if (stepIndex >= statusSteps.length) {
+      loadingLongWaitTimeoutId = null
+      return
+    }
+
+    const step = statusSteps[stepIndex++]
+    loadingLongWaitTimeoutId = setTimeout(() => {
+      const indicator = document.getElementById("loading-indicator")
+      const message = document.getElementById("loading-message")
+      if (!indicator || !message) {
+        loadingLongWaitTimeoutId = null
+        return
+      }
+      message.textContent = step.text
+      runNextStep()
+    }, step.delayMs)
+  }
+
+  runNextStep()
+}
 
 /** Force-reset request state: abort in-flight request, remove loading, re-enable input. Call on refresh/pageshow/pagehide so page never stays stuck. */
 function resetChatbotRequestState() {
@@ -962,7 +2964,7 @@ function showLoadingIndicator() {
   body.className = "message-body"
 
   const loadingDiv = document.createElement("div")
-  loadingDiv.className = "loading"
+  loadingDiv.className = "chatbot-loading"
   loadingDiv.innerHTML = '<div class="loading-dot"></div><div class="loading-dot"></div><div class="loading-dot"></div>'
   body.appendChild(loadingDiv)
 
@@ -970,18 +2972,14 @@ function showLoadingIndicator() {
   loadingMessage.className = "loading-message"
   loadingMessage.id = "loading-message"
   loadingMessage.style.cssText = "font-size:11px;color:#666;margin-top:6px;"
-  loadingMessage.textContent = "Eva is typing…"
+  loadingMessage.textContent = "Understanding your question..."
   body.appendChild(loadingMessage)
 
   messageDiv.appendChild(body)
   if (messagesContainer) messagesContainer.appendChild(messageDiv)
   scrollToBottom()
 
-  loadingLongWaitTimeoutId = setTimeout(() => {
-    loadingLongWaitTimeoutId = null
-    const el = document.getElementById("loading-message")
-    if (el && document.getElementById("loading-indicator")) el.textContent = "Still thinking… Complex questions can take up to 1 minute. Tap the ✕ button to stop."
-  }, 6000)
+  startLoadingStatusSequence()
 
   var safetyMs = (CHATBOT_CONFIG && CHATBOT_CONFIG.fetchTimeoutMs ? CHATBOT_CONFIG.fetchTimeoutMs : 90000) + 20000
   loadingSafetyTimerId = setTimeout(function () {
@@ -1078,10 +3076,7 @@ function startReconnectionPolling() {
       if (ok && reconnectionPollId) {
         clearInterval(reconnectionPollId)
         reconnectionPollId = null
-        if (messagesContainer && isChatOpen && isChatOpen()) {
-          addMessage("Back online. You can send a message now.", false, false)
-          if (typeof scrollToBottom === "function") scrollToBottom()
-        }
+        // Reconnected silently — do not inject a bot message into the chat thread.
       }
     })
   }, pollMs)
@@ -1125,6 +3120,238 @@ function updateQuestionCharCount() {
   const len = (questionInput.value || "").length
   charCountEl.textContent = `${len}/${QUESTION_MAX_LENGTH}`
   charCountEl.classList.toggle("near-limit", len > QUESTION_MAX_LENGTH * 0.85)
+}
+
+function looksHindiOrHinglish(text) {
+  const s = String(text || "")
+  if (!s) return false
+  if (/[\u0900-\u097F]/.test(s)) return true
+  return /\b(kaise|kese|kya|kya|karna|karwana|dikhao|dikha|mujhe|aap|chahte|chahiye|kitne|kitna|hai)\b/i.test(s)
+}
+
+function clarificationTemplate(question, customQuestion) {
+  const isHindiLike = looksHindiOrHinglish(question)
+  const firstLine = (customQuestion && String(customQuestion).trim())
+    ? String(customQuestion).trim()
+    : (
+      isHindiLike
+        ? "Do you want information, or do you want me to perform an action?"
+        : "Would you like information, or should I perform an action for you?"
+    )
+  const secondLine = isHindiLike
+    ? "Reply: 'create project' ya 'last month quoted projects dikhao'."
+    : "Reply with: 'create project' or 'show last month quoted projects'."
+  return firstLine + "\n" + secondLine
+}
+
+function extractBackendErrorMessage(data, fallbackText) {
+  const fallback = (fallbackText && String(fallbackText).trim())
+    ? String(fallbackText).trim()
+    : "Something went wrong. Please try again."
+  if (!data) return fallback
+  if (typeof data === "string") {
+    const s = data.trim()
+    return s || fallback
+  }
+  if (typeof data !== "object") return fallback
+  let msg = data.error || data.answer || data.message || data.details || data.detail
+  if (Array.isArray(msg)) {
+    const first = msg[0]
+    if (first && typeof first === "object") msg = first.msg || JSON.stringify(first)
+    else msg = String(first || "")
+  } else if (msg && typeof msg === "object") {
+    msg = msg.msg || JSON.stringify(msg)
+  }
+  msg = (msg == null) ? "" : String(msg).trim()
+  return msg || fallback
+}
+
+function isProjectInfoLookupQuery(question) {
+  const q = String(question || "").trim().toLowerCase()
+  if (!q || !/\bproject\b/.test(q)) return false
+  const isQuestion =
+    /\b(what|which|tell|give|find|show|get|who)\b/.test(q) || q.endsWith("?")
+  const asksIdentifier =
+    /\bproject\s*(?:no|number|#)\b/.test(q) ||
+    /\bproject\s+name\b/.test(q) ||
+    /\bquotation\s*(?:no|number)?\b/.test(q)
+  const asksByName =
+    /\bfor\s+project\s+name\b/.test(q) ||
+    /\bby\s+project\s+name\b/.test(q) ||
+    /\bproject\s+name\s+is\b/.test(q)
+  return isQuestion && (asksIdentifier || asksByName)
+}
+
+function detectAgentUiIntent(question) {
+  const q = String(question || "").trim().toLowerCase()
+  if (!q) return null
+  if (isProjectInfoLookupQuery(q)) return null
+  const isPnlLikeQuery =
+    /\b(p\s*&\s*l|pnl|profit\s+and\s+loss)\b/.test(q) ||
+    (
+      /\b(graph|chart)\b/.test(q) &&
+      /\b(quoted|quotation|actual|cost|margin|variance)\b/.test(q) &&
+      /\bproject\b/.test(q)
+    )
+  const isHowRequest = /\bhow\b|\bkaise\b|\bkese\b/.test(q) || q.includes("कैसे")
+  const hasProject = /\bproject\b|\bprojects\b/.test(q) || q.includes("प्रोजेक्ट")
+  const asksMonthlyTrend =
+    /\b(graph|chart|bar)\b/.test(q) &&
+    /\b(month|months|monthly|monthwise|month-wise|trend)\b/.test(q) &&
+    hasProject
+  const hasCopy =
+    /\b(copy|clone|duplicate)\b/.test(q) ||
+    q.includes("copy and create") ||
+    q.includes("कॉपी") ||
+    q.includes("डुप्लिकेट")
+  // Priority: if query has both "copy" and "create", open copy flow.
+  if (hasProject && hasCopy && !isHowRequest && !isProjectInfoLookupQuery(q)) return "project-copy"
+  const hasCreate =
+    /\b(create|new|make|banao|banaye|banvana|banvana)\b/.test(q) ||
+    q.includes("प्रोजेक्ट बनाओ") ||
+    q.includes("प्रोजेक्ट बनाएं")
+  if (hasProject && hasCreate && !isHowRequest) return "project-create"
+
+  // Open graph form only for explicit UI workflow requests.
+  // Status/count questions should remain normal chat answers.
+  const asksGraphUi =
+    /\b(open|form|screen|dashboard)\b/.test(q) ||
+    /\b(project\s*graphs?|graphs?\s*for\s*project)\b/.test(q) ||
+    q.includes("ग्राफ खोलो") ||
+    q.includes("ग्राफ ओपन") ||
+    q.includes("ग्राफ फॉर्म")
+  const hasStatusOrCountSignal =
+    /\b(active|quotation|complete|lost|hold|cancelled|canceled|enquiry|status)\b/.test(q) ||
+    /\b(how\s+many|count|number|kitne|kitni|kitna)\b/.test(q) ||
+    q.includes("कितने") ||
+    q.includes("कितनी") ||
+    q.includes("कितना")
+  // P&L graph asks should go to /api/chat project-pnl flow, never open Project Graphs form.
+  if (isPnlLikeQuery) return null
+  if (asksMonthlyTrend) return null
+  if (hasProject && asksGraphUi && !hasStatusOrCountSignal) return "project-graph"
+
+  return null
+}
+
+async function detectAgentUiIntentSmart(question) {
+  // Call OpenAI intent endpoint for project-related queries to reliably
+  // separate "question" (counts/info) vs "action" (open forms/workflows).
+  const q = String(question || "")
+  const qLower = q.toLowerCase()
+  const isPnlLikeQuery =
+    /\b(p\s*&\s*l|pnl|profit\s+and\s+loss)\b/.test(qLower) ||
+    (
+      /\b(graph|chart)\b/.test(qLower) &&
+      /\b(quoted|quotation|actual|cost|margin|variance)\b/.test(qLower) &&
+      /\bproject\b/.test(qLower)
+    )
+  const seemsProjectRelated = /\bproject\b|\bprojects\b|\bप्रोजेक्ट\b/.test(qLower) || qLower.indexOf("project graphs") !== -1
+  const hasHardCopySignal =
+    /\b(copy|clone|duplicate)\b/.test(qLower) ||
+    qLower.includes("copy and create") ||
+    qLower.includes("कॉपी") ||
+    qLower.includes("डुप्लिकेट")
+  const isHowRequest = /\bhow\b|\bkaise\b|\bkese\b/.test(qLower) || qLower.includes("कैसे")
+  const hasStatusOrCountSignal =
+    /\b(active|quotation|quoted|complete|completed|lost|hold|cancelled|canceled|enquiry|inquiry|status)\b/.test(qLower) ||
+    /\b(how\s+many|count|number|kitne|kitni|kitna)\b/.test(qLower) ||
+    qLower.includes("कितने") ||
+    qLower.includes("कितनी") ||
+    qLower.includes("कितना")
+  const hasDateWindowSignal =
+    /\b(last|this|next|between|from|to|month|months|week|weeks|year|years|quarter|q[1-4]|today|yesterday)\b/.test(qLower)
+
+  if (isProjectInfoLookupQuery(qLower)) {
+    return { action: null, clarification: null }
+  }
+
+  // Hard guard: explicit copy intent should never open create-project form.
+  if (seemsProjectRelated && hasHardCopySignal && !isHowRequest) {
+    return { action: "project-copy", clarification: null }
+  }
+
+  const candidateAction = detectAgentUiIntent(question)
+  if (isPnlLikeQuery) {
+    // Always let backend /api/chat handle P&L intents and return structured P&L table.
+    return { action: null, clarification: null }
+  }
+  if (!seemsProjectRelated && !candidateAction) {
+    return { action: null, clarification: null }
+  }
+
+  try {
+    const domainEl = document.getElementById("domain_chatbot")
+    const userEl = document.getElementById("username_chatbot")
+    const apiKeyEl = document.getElementById("api_key_chatbot")
+    const domain_chatbot =
+      (domainEl && domainEl.value) || (typeof window !== "undefined" && window.QUOTEPLAN_DOMAIN_CHATBOT) || ""
+    const username_chatbot =
+      (userEl && userEl.value) || (typeof window !== "undefined" && window.QUOTEPLAN_USERNAME_CHATBOT) || ""
+    const api_key_chatbot =
+      (apiKeyEl && apiKeyEl.value) || (typeof window !== "undefined" && window.QUOTEPLAN_API_KEY_CHATBOT) || ""
+    const response = await fetchWithRetry(CHATBOT_CONFIG.intentUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        message: question,
+        domain_chatbot: domain_chatbot,
+        username_chatbot: username_chatbot,
+        api_key_chatbot: api_key_chatbot,
+      }),
+      timeoutMs: 15000,
+    })
+    const text = await response.text()
+    let data = null
+    try {
+      data = JSON.parse(text)
+    } catch (_) {
+      data = null
+    }
+
+    if (!response.ok || !data || typeof data !== "object") {
+      return { action: candidateAction || null, clarification: null }
+    }
+    if (data.intent === "question") return { action: null, clarification: null }
+    if (data.intent === "unclear" || data.needs_clarification === true) {
+      const q = typeof data.clarification_question === "string" ? data.clarification_question.trim() : ""
+      return {
+        action: null,
+        clarification: clarificationTemplate(question, q),
+      }
+    }
+
+    // action intent
+    const actionType = data.action_type
+    const conf = Number(data.confidence)
+    if (
+      data.intent === "action" &&
+      typeof actionType === "string" &&
+      ["project-create", "project-copy", "project-graph", "project-pnl"].includes(actionType) &&
+      Number.isFinite(conf) &&
+      conf >= 0.45
+    ) {
+      if (hasHardCopySignal && actionType === "project-create") return { action: "project-copy", clarification: null }
+      if (actionType === "project-pnl") return { action: null, clarification: null }
+      // Status/date graph questions should be answered directly by /api/chat (project-graph flow),
+      // not by opening the manual Project Graphs form.
+      if (actionType === "project-graph" && (hasStatusOrCountSignal || hasDateWindowSignal)) {
+        return { action: null, clarification: null }
+      }
+      return { action: actionType, clarification: null }
+    }
+    // If model said action but confidence is low, ask for quick clarification.
+    if (data.intent === "action" && Number.isFinite(conf) && conf < 0.45) {
+      return {
+        action: null,
+        clarification: clarificationTemplate(question, ""),
+      }
+    }
+    return { action: null, clarification: null }
+  } catch (_) {
+    // If intent endpoint fails, fall back to the local heuristic.
+    return { action: candidateAction || null, clarification: null }
+  }
 }
 
 async function sendMessage(event) {
@@ -1187,6 +3414,59 @@ async function sendMessage(event) {
   addMessage(question, true)
   questionInput.value = ""
   updateQuestionCharCount()
+
+  const intentDecision = await detectAgentUiIntentSmart(question)
+  const intentAction = intentDecision && intentDecision.action
+  if (intentDecision && intentDecision.clarification) {
+    addMessage(intentDecision.clarification, false, false)
+    lastUserQuestion = question
+    lastBotAnswer = intentDecision.clarification
+    isAnswerInProgress = false
+    questionInput.disabled = false
+    setSendButtonCancelMode(false)
+    questionInput.focus()
+    if (typeof scrollToBottom === "function") scrollToBottom()
+    return
+  }
+  if (intentAction === "project-create") {
+    addMessage("Please fill the Create Project form below. I will create the project for you.", false, false)
+    focusOrOpenProjectCtaFromMenu()
+    lastUserQuestion = question
+    lastBotAnswer = "Opened Create Project form."
+    isAnswerInProgress = false
+    questionInput.disabled = false
+    setSendButtonCancelMode(false)
+    questionInput.focus()
+    if (typeof scrollToBottom === "function") scrollToBottom()
+    return
+  }
+  if (intentAction === "project-copy") {
+    showCopyProjectUnavailableMessage()
+    lastUserQuestion = question
+    lastBotAnswer = getCopyProjectUnavailableMessage()
+    isAnswerInProgress = false
+    questionInput.disabled = false
+    setSendButtonCancelMode(false)
+    questionInput.focus()
+    if (typeof scrollToBottom === "function") scrollToBottom()
+    return
+  }
+  if (intentAction === "project-graph") {
+    addMessage(
+      "Please choose status and dates in the Project Graphs form. I will fetch the project counts for you.",
+      false,
+      false,
+    )
+    focusOrOpenProjectGraphFromMenu()
+    lastUserQuestion = question
+    lastBotAnswer = "Opened Project Graphs form."
+    isAnswerInProgress = false
+    questionInput.disabled = false
+    setSendButtonCancelMode(false)
+    questionInput.focus()
+    if (typeof scrollToBottom === "function") scrollToBottom()
+    return
+  }
   questionInput.disabled = true
   showLoadingIndicator()
   setSendButtonCancelMode(true)
@@ -1226,16 +3506,27 @@ async function sendMessage(event) {
   try {
     const domainEl = document.getElementById("domain_chatbot")
     const userEl = document.getElementById("username_chatbot")
+    const fullEl = document.getElementById("fullname_chatbot")
+    const apiKeyEl = document.getElementById("api_key_chatbot")
     const domain_chatbot = (domainEl && domainEl.value) || (typeof window !== "undefined" && window.QUOTEPLAN_DOMAIN_CHATBOT) || ""
     const username_chatbot = (userEl && userEl.value) || (typeof window !== "undefined" && window.QUOTEPLAN_USERNAME_CHATBOT) || ""
+    const fullname_chatbot =
+      (fullEl && fullEl.value) || (typeof window !== "undefined" && window.QUOTEPLAN_USER_FULLNAME_CHATBOT) || ""
+    const api_key_chatbot = (apiKeyEl && apiKeyEl.value) || (typeof window !== "undefined" && window.QUOTEPLAN_API_KEY_CHATBOT) || ""
     const payload = {
       question,
       top_k: DEFAULT_TOP_K,
-      domain_chatbot: domain_chatbot || "domain_chatbot",
-      username_chatbot: username_chatbot || "username_chatbot",
+      domain_chatbot: domain_chatbot,
+      username_chatbot: username_chatbot,
+      fullname_chatbot: fullname_chatbot,
+      api_key_chatbot: api_key_chatbot,
+      chat_mode: "question",
+      agent_mode: false,
     }
     // When user asks the exact same question again, don't send previous context (avoids huge payload and backend treating it as follow-up). Fixes UI stuck on repeat "how to reimburse..." etc.
-    const isRepeatSameQuestion = lastUserQuestion && question.trim().toLowerCase() === lastUserQuestion.trim().toLowerCase()
+    const isRepeatSameQuestion =
+      lastUserQuestion &&
+      question.trim().toLowerCase() === lastUserQuestion.trim().toLowerCase()
     if (!isRepeatSameQuestion) {
       if (lastUserQuestion) payload.previous_user_question = lastUserQuestion
       if (lastBotAnswer) {
@@ -1283,7 +3574,12 @@ async function sendMessage(event) {
     } catch (parseErr) {
       data = {}
       if (!response.ok) {
-        addMessage("Something went wrong on our side. Please try again in a moment—we're here to help.", false, false)
+        const plainText = String(text || "").replace(/<[^>]+>/g, " ").trim()
+        const msg = extractBackendErrorMessage(
+          plainText || null,
+          "Something went wrong on our side. Please try again in a moment—we're here to help.",
+        )
+        addMessage(msg, false, false)
         if (typeof scrollToBottom === "function") scrollToBottom()
         return
       }
@@ -1292,7 +3588,7 @@ async function sendMessage(event) {
 
     if (!response.ok) {
       if (!data || typeof data !== "object") data = {}
-      let serverMessage = data.error || data.detail || data.details
+      let serverMessage = extractBackendErrorMessage(data, "")
       if (!serverMessage || String(serverMessage).trim() === "") {
         if (response.status === 504) serverMessage = "This question is taking too long. Please try again, or try a shorter or simpler question—I'm here to help."
         else serverMessage = "Something went wrong on our side. Please try again in a moment—we're here to help."
@@ -1341,16 +3637,17 @@ async function sendMessage(event) {
             question,
             answer: data.answer || "",
             is_answered: data.is_answered !== false,
-            domain_chatbot: payload.domain_chatbot || "domain_chatbot",
-            username_chatbot: payload.username_chatbot || "username_chatbot",
+            domain_chatbot: payload.domain_chatbot || "",
+            username_chatbot: payload.username_chatbot || "",
       
           }),
         }).catch(function () {})
       }
     } else {
-      let msg = data.error || data.answer || data.details
-      if (msg == null && data.detail != null) msg = Array.isArray(data.detail) ? (data.detail[0] && data.detail[0].msg) || String(data.detail[0]) : data.detail
-      if (msg == null || String(msg).trim() === "") msg = "I couldn't put together an answer for that just now. Please try asking in another way or try again in a moment—I'm here to help."
+      let msg = extractBackendErrorMessage(
+        data,
+        "I couldn't put together an answer for that just now. Please try asking in another way or try again in a moment—I'm here to help.",
+      )
       addMessage(msg, false, false)
       if (typeof scrollToBottom === "function") scrollToBottom()
     }
@@ -1560,7 +3857,7 @@ async function addStructuredResponse(data) {
     clarTitle.style.marginTop = "10px"
     clarTitle.style.marginBottom = "10px"
     clarTitle.style.fontWeight = "600"
-    clarTitle.textContent = "Choose one or rephrase your question:"
+    clarTitle.textContent = "Choose one, reply yes/ok/ha, or rephrase your question:"
     clarBox.appendChild(clarTitle)
     const optsWrap = document.createElement("div")
     optsWrap.className = "clarification-options"
@@ -1612,10 +3909,21 @@ async function addStructuredResponse(data) {
     await yieldToMain()
   }
 
-  // All related video links inside same answer section (ansBox/stepBox), not below as separate block; title as clickable link
-  const relatedList = data.related_videos && Array.isArray(data.related_videos) ? data.related_videos : (data.related_video_link ? [{ title: "Watch related video", url: data.related_video_link }] : [])
+  // Single related video link: dedupe by URL so we never show the same video multiple times
+  const rawRelated = data.related_videos && Array.isArray(data.related_videos) ? data.related_videos : (data.related_video_link ? [{ title: "Watch related video", url: data.related_video_link }] : [])
+  const seenVideoIds = new Set()
+  const relatedList = rawRelated.filter(function (video) {
+    const url = (video.url || video.link) ? String(video.url || video.link).trim() : ""
+    if (!url) return false
+    const id = url.replace(/^https?:\/\/(?:www\.)?(?:youtu\.be\/|youtube\.com\/.*[?&]v=)([a-zA-Z0-9_-]{11}).*/, "$1").toLowerCase() || url
+    if (seenVideoIds.has(id)) return false
+    seenVideoIds.add(id)
+    return true
+  })
   const appendTo = lastAnswerSection || contentDiv
-  relatedList.forEach(function (video) {
+  // Show at most one video link per response (only when the bot gave a real answer)
+  if (relatedList.length > 0 && !answerIndicatesNoMatch(data.answer)) {
+    const video = relatedList[0]
     const url = (video.url || video.link) ? String(video.url || video.link).trim() : ""
     if (url) {
       let title = (video.title && String(video.title).trim()) ? String(video.title).trim() : "Watch related video"
@@ -1633,7 +3941,7 @@ async function addStructuredResponse(data) {
       wrap.appendChild(link)
       appendTo.appendChild(wrap)
     }
-  })
+  }
 
   const followUps = data.suggested_follow_ups && Array.isArray(data.suggested_follow_ups) ? data.suggested_follow_ups : []
   if (followUps.length > 0) {
@@ -1680,6 +3988,116 @@ async function addStructuredResponse(data) {
     contentDiv.appendChild(fallbackBox)
   }
 
+  // Optional Create PO CTA + form for PO-related answers (kept in separate module to avoid impacting core chatbot)
+  try {
+    const target = lastAnswerSection || contentDiv
+    // Optional project count chart under count answer (e.g. "how many active project")
+    const projectCountPayload = data.project_counts && typeof data.project_counts === "object"
+      ? data.project_counts
+      : null
+    const projectCountItems = (projectCountPayload && Array.isArray(projectCountPayload.items))
+      ? projectCountPayload.items
+      : []
+    const projectCountSeries = (projectCountPayload && Array.isArray(projectCountPayload.series))
+      ? projectCountPayload.series
+      : []
+    const projectCountKind = String((projectCountPayload && projectCountPayload.kind) || "").trim().toLowerCase()
+    const isMonthlyGraphKind =
+      projectCountKind === "project_monthly_counts" || projectCountKind === "project_monthly_stacked_counts"
+    const chartStyle = String((projectCountPayload && projectCountPayload.chart_style) || "").trim().toLowerCase()
+    const singleStatusGraph = Boolean(
+      projectCountItems.length === 1 &&
+      projectCountPayload &&
+      projectCountPayload.show_chart &&
+      projectCountPayload.status &&
+      (projectCountPayload.count != null || projectCountPayload.total_projects != null)
+    )
+    const shouldRenderProjectChart = Boolean(
+      projectCountPayload &&
+      (
+        isMonthlyGraphKind ||
+        projectCountPayload.show_chart ||
+        chartStyle === "pie_focus" ||
+        (chartStyle === "distribution" && projectCountItems.length >= 2) ||
+        projectCountItems.length >= 2 ||
+        projectCountSeries.length >= 2 ||
+        singleStatusGraph
+      )
+    )
+    if (
+      shouldRenderProjectChart &&
+      window.ChatbotProject &&
+      typeof window.ChatbotProject.renderProjectCountsChart === "function"
+    ) {
+      window.ChatbotProject.renderProjectCountsChart(target, projectCountPayload)
+    }
+
+    // Optional PO list table (render separately from project records)
+    const poList = data.po_list && typeof data.po_list === "object"
+      ? data.po_list
+      : null
+    if (
+      poList &&
+      Array.isArray(poList.poDetails) &&
+      window.ChatbotPO &&
+      typeof window.ChatbotPO.renderPoListTable === "function"
+    ) {
+      window.ChatbotPO.renderPoListTable(target, poList)
+    }
+
+    // Optional project P&L table
+    const projectPnl = data.project_pnl && typeof data.project_pnl === "object"
+      ? data.project_pnl
+      : null
+    if (
+      projectPnl &&
+      Array.isArray(projectPnl.rows) &&
+      window.ChatbotProject &&
+      typeof window.ChatbotProject.renderProjectPnlTable === "function"
+    ) {
+      window.ChatbotProject.renderProjectPnlTable(target, projectPnl)
+    }
+
+    const itemCatalogPayload =
+      data.item_catalog_projects && typeof data.item_catalog_projects === "object"
+        ? data.item_catalog_projects
+        : null
+    if (
+      itemCatalogPayload &&
+      Array.isArray(itemCatalogPayload.rows) &&
+      window.ChatbotItemCatalog &&
+      typeof window.ChatbotItemCatalog.renderItemCatalogTable === "function"
+    ) {
+      window.ChatbotItemCatalog.renderItemCatalogTable(target, itemCatalogPayload)
+    }
+
+    // Optional project list table (date filtered records)
+    const projectList = data.project_list && typeof data.project_list === "object"
+      ? data.project_list
+      : null
+    if (
+      !poList &&
+      !projectPnl &&
+      !itemCatalogPayload &&
+      projectList &&
+      Array.isArray(projectList.projectDetails) &&
+      window.ChatbotProject &&
+      typeof window.ChatbotProject.renderProjectListTable === "function"
+    ) {
+      window.ChatbotProject.renderProjectListTable(target, projectList)
+    }
+
+    if (window.ChatbotPO && typeof window.ChatbotPO.maybeAttachCreatePoCta === "function") {
+      window.ChatbotPO.maybeAttachCreatePoCta(target, data)
+    }
+    // Optional Create Project CTA + form for project-related answers (separate module)
+    if (window.ChatbotProject && typeof window.ChatbotProject.maybeAttachCreateProjectCta === "function") {
+      window.ChatbotProject.maybeAttachCreateProjectCta(target, data)
+    }
+  } catch (e) {
+    console.error("Chatbot CTA integration error:", e)
+  }
+
   // Final scroll
   if (typingEnabled) scrollToBottom()
   if (!typingEnabled) incrementUnreadCount()
@@ -1689,6 +4107,8 @@ async function addStructuredResponse(data) {
     contentDiv.textContent = ""
     contentDiv.innerHTML = "<p class=\"answer-plain\">I couldn't display that reply properly. The answer may be too long or the format wasn't recognized. Please try again or ask in a shorter way.</p>"
     if (typeof scrollToBottom === "function") scrollToBottom()
+  } finally {
+    scheduleSaveChatHistory()
   }
 }
 
@@ -1706,6 +4126,7 @@ async function addStructuredResponse(data) {
   let startTop = 0;
 
   function onMouseDown(e) {
+    if (chatWidget.classList.contains("chat-widget-fullscreen")) return
     if (e.button !== 0) return; // only left click
     isDragging = true;
     chatWidget.style.transition = 'none';
@@ -1751,6 +4172,7 @@ async function addStructuredResponse(data) {
 
   // Touch support
   chatHeader.addEventListener('touchstart', function(e) {
+    if (chatWidget.classList.contains("chat-widget-fullscreen")) return
     if (e.touches.length !== 1) return;
     isDragging = true;
     chatWidget.style.transition = 'none';
@@ -1815,12 +4237,29 @@ window.addEventListener("load", () => {
   resetChatbotRequestState()
   var stale = document.getElementById("loading-indicator")
   if (stale) stale.remove()
+  // On hard refresh / reload, start with a clean chat (clear messages + Recent chats).
+  if (isBrowserReload()) {
+    clearChatHistoryStorage()
+    chatHistoryState = null
+    // Also force non-fullscreen UI first (avoid reopening ChatGPT fullscreen on restart).
+    try {
+      localStorage.setItem(FULLSCREEN_PREF_KEY, "0")
+    } catch (_) {}
+    try {
+      if (chatWidget) chatWidget.classList.remove("chat-widget-fullscreen")
+      document.body.classList.remove("quoteplan-chat-fullscreen-open")
+    } catch (_) {}
+  }
+  tryRestoreChatHistory()
   updateGreetingWithUsername()
   if (questionInput) {
     updateQuestionCharCount()
     questionInput.focus()
     scrollToBottom()
   }
+  setTimeout(function () {
+    scrollToBottom()
+  }, 200)
 })
 
 /* When user refreshes or returns to the page (including bfcache), force-clear loading so page never stays stuck */
@@ -1839,4 +4278,9 @@ const usernameChatbotEl = document.getElementById("username_chatbot")
 if (usernameChatbotEl) {
   usernameChatbotEl.addEventListener("input", updateGreetingWithUsername)
   usernameChatbotEl.addEventListener("change", updateGreetingWithUsername)
+}
+const fullnameChatbotEl = document.getElementById("fullname_chatbot")
+if (fullnameChatbotEl) {
+  fullnameChatbotEl.addEventListener("input", updateGreetingWithUsername)
+  fullnameChatbotEl.addEventListener("change", updateGreetingWithUsername)
 }

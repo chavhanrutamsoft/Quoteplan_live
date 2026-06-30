@@ -1,6 +1,7 @@
 """Application settings loaded from environment."""
 from pathlib import Path
 
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from qdrant_client import QdrantClient
 
@@ -16,16 +17,15 @@ class Settings(BaseSettings):
     )
 
     openai_api_key: str = ""
-    doc_path: str = "final_Doc _Pramod.docx"
+    doc_path: str = "final_Doc.docx"
     qdrant_path: str = "qdrant_data"
-    # When set (e.g. http://localhost:6333), use Qdrant server instead of local path. Required for multiple workers.
     qdrant_url: str = ""
     collection_name: str = "chatbot_docs"
     openai_chat_model: str = "gpt-4.1-mini"
+    openai_intent_model: str = "gpt-4.1-mini"
     # Allow slow RAG+LLM for long answers; keep slightly under server timeout (180s)
     openai_timeout_seconds: float = 175.0
     chat_max_tokens: int = 3072  # production: enough for full procedures without truncation
-        # Free local embedding model (sentence-transformers)
     embedding_model: str = "all-mpnet-base-v2"
     embedding_dimension: int = 768
     rag_top_k: int = 16  # more candidates for reranker = better retrieval
@@ -33,13 +33,11 @@ class Settings(BaseSettings):
     rag_expand_adjacent: bool = True
     rag_score_threshold: float | None = 0.30  # slightly lower to not drop edge-relevant chunks
     rag_min_score_for_context: float = 0.35  # include borderline-relevant chunks so answers aren't over-filtered
-    # Only show a related video when the match is strong. If no hit meets this, no video is shown.
     rag_min_score_for_video: float = 0.50
     rag_expand_adjacent_min_score: float = 0.45
-    rag_max_context_chunks: int = 20  # production: enough context for complete procedures
+    rag_max_context_chunks: int = 20
     rag_include_sources: bool = True
     rag_use_mmr: bool = False
-    # Reranker: set True for consistency and accuracy (adds ~1–2s); False for speed only
     rag_use_reranker: bool = True
     rag_reranker_model: str = "cross-encoder/ms-marco-MiniLM-L6-v2"
     rag_rerank_top_k: int = 16
@@ -53,6 +51,18 @@ class Settings(BaseSettings):
     environment: str = "development"
     # CORS: comma-separated origins, e.g. "https://yourdomain.com". Use "*" for dev only (avoid with allow_credentials in production).
     cors_origins: str = "*"
+    
+    quoteplan_base_url: str = "http://localhost"
+    quoteplan_instance_name: str = "usa_test"
+    quoteplan_api_prefix: str = "/QuotePlan"
+    quoteplan_ssl_verify: bool = True
+    quoteplan_username: str = "quoteplan_admin"
+    quoteplan_password: str = ""
+    # Env: QUOTEPLAN_API_KEY (primary) or QUOTEPLAN_CHATBOT_API_KEY (legacy / .env.example name)
+    quoteplan_api_key: str = Field(
+        default="",
+        validation_alias=AliasChoices("QUOTEPLAN_API_KEY", "QUOTEPLAN_CHATBOT_API_KEY"),
+    )
 
 
 def get_settings() -> Settings:

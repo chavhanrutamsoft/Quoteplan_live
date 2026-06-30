@@ -372,6 +372,10 @@ def build_chunks(
 # Batch size for encoding to avoid OOM on very large documents
 EMBEDDING_BATCH_SIZE = 64
 
+# Qdrant rejects a single upsert body >32MB by default; batch so large doc ingests succeed.
+# Chat/query performance is unchanged (same indexed data); only ingest sends multiple requests.
+QDRANT_UPSERT_BATCH_POINTS = 100
+
 
 def get_embeddings(model: SentenceTransformer, texts: list[str]) -> list[list[float]]:
     """Get embeddings for a list of texts using sentence-transformers (batched encode)."""
@@ -437,7 +441,9 @@ def run_ingest() -> dict[str, Any]:
         )
         for i, c in enumerate(chunks)
     ]
-    client_qdrant.upsert(collection_name=collection, points=points)
+    for start in range(0, len(points), QDRANT_UPSERT_BATCH_POINTS):
+        batch = points[start : start + QDRANT_UPSERT_BATCH_POINTS]
+        client_qdrant.upsert(collection_name=collection, points=batch)
 
     chunks_with_links = sum(1 for c in chunks if (c.get("video_links") or []))
     return {
