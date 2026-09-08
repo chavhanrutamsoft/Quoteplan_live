@@ -418,10 +418,26 @@ def _extract_po_listing_status(message: str) -> tuple[str, str] | None:
     q = (message or "").strip()
     if not q:
         return None
+    # "complete flow/process" is documentation wording, not PO status=complete.
+    if re.search(
+        r"\bcomplete(?:d)?\s+(?:flow|process|procedure|steps?|workflow|cycle|path)\b",
+        q,
+        flags=re.IGNORECASE,
+    ):
+        # Still allow other statuses (cancelled/active/hold) later if present alone.
+        q_for_complete = re.sub(
+            r"\bcomplete(?:d)?\s+(?:flow|process|procedure|steps?|workflow|cycle|path)\b",
+            " ",
+            q,
+            flags=re.IGNORECASE,
+        )
+    else:
+        q_for_complete = q
     if _PARTIAL_RECEIVED_WORDS.search(q):
         return (_PO_PARTIAL_STATUS, "partially received")
     for pattern, api_status, label in _PO_LISTING_STATUS_SPECS:
-        if pattern.search(q):
+        hay = q_for_complete if api_status == "complete" else q
+        if pattern.search(hay):
             return (api_status, label)
     return None
 
@@ -430,10 +446,14 @@ def _is_po_status_listing_query(message: str) -> bool:
     q = (message or "").strip()
     if not q or not _has_po_context(q):
         return False
+    if _looks_like_po_documentation_question(message):
+        return False
     return _extract_po_listing_status(q) is not None
 
 
 def _is_partial_received_po_query(message: str) -> bool:
+    if _looks_like_po_documentation_question(message):
+        return False
     status = _extract_po_listing_status(message)
     if not status or status[0] != _PO_PARTIAL_STATUS:
         return False
@@ -653,16 +673,12 @@ def _partial_po_clarification(message: str) -> dict[str, Any] | None:
         return None
 
     options = _partial_po_clarification_options(raw)
-    example = options[0] if options else "Show partially received POs for project no 4642."
-    return {
-        "answer": (
-            "I'm not sure which partially received POs you want. Please specify a project, "
-            "PO number, vendor, or date range.\n"
-            f"Example: {example}"
-        ),
-        "needs_clarification": True,
-        "clarification_options": options,
-    }
+    intro = (
+        "I'm not sure which partially received POs you want. Please specify a project, "
+        "PO number, vendor, or date range.\n\nExamples:\n"
+    )
+    examples = "\n".join(f"- {opt}" for opt in options)
+    return {"answer": intro + examples}
 
 
 def _pending_po_clarification(message: str) -> dict[str, Any] | None:
@@ -673,20 +689,105 @@ def _pending_po_clarification(message: str) -> dict[str, Any] | None:
         return None
 
     options = _pending_po_clarification_options(raw)
-    example = options[0] if options else "Show pending POs between 2026-01-01 and 2026-01-31."
-    return {
-        "answer": (
-            "I'm not sure which pending POs you want. Please specify a PO number, date range, "
-            "project, or vendor.\n"
-            f"Example: {example}"
-        ),
-        "needs_clarification": True,
-        "clarification_options": options,
-    }
+    intro = (
+        "I'm not sure which pending POs you want. Please specify a PO number, date range, "
+        "project, or vendor.\n\nExamples:\n"
+    )
+    examples = "\n".join(f"- {opt}" for opt in options)
+    return {"answer": intro + examples}
+
+
+def _looks_like_po_documentation_question(message: str) -> bool:
+    """True for PO how-to / notification / policy asks (RAG), not live PO tables.
+
+    Examples:
+      - Who receives the PO Pending Report notification when a PO is overdue?
+      - Will I get an email alert for overdue POs?
+      - If the Status is mark as a complete in PO can we create GRN
+    """
+    q = (message or "").strip().lower()
+    if not q:
+        return False
+    has_po = bool(re.search(r"\b(po|pos|purchase\s*orders?)\b", q))
+    if not has_po and not re.search(r"\bpending\s+report\b", q):
+        return False
+
+    # Live listing of pending/status POs stays on the QuotePlan API.
+    live_list = bool(
+        re.search(
+            r"\b(show|shown|display|list|find|lookup|search|give\s+me|dikhao|dikhaiye|dikhaao)\b",
+            q,
+        )
+        and re.search(
+            r"\b(pending|partial(?:ly)?\s*received|overdue|active|complete|completed|cancelled|canceled|hold)\b",
+            q,
+        )
+        and has_po
+        and not re.search(
+            r"\b(can|could|if|how|whether|allowed|possible|create|creat|generat)\b",
+            q,
+        )
+    )
+    if live_list:
+        return False
+
+    # Notification / who receives / report alerts.
+    if re.search(
+        r"\b("
+        r"notifications?|notify|notified|alerts?|reminders?|email|"
+        r"who\s+(?:receives?|gets?|is\s+(?:notified|emailed)|sees?)|"
+        r"pending\s+report|report\s+notification"
+        r")\b",
+        q,
+    ):
+        return True
+    if re.search(r"\bpo\s+pending\s+report\b", q):
+        return True
+
+    # Policy / can-we: create GRN / receive goods when PO status is X.
+    if re.search(r"\b(grn|goods?\s+receiv(?:ed|ing)?|receive\s+(?:goods?|items?))\b", q):
+        if re.search(
+            r"\b(can|could|if|whether|allowed|possible|create|creat|generat|make|open)\b",
+            q,
+        ):
+            return True
+        if re.search(r"\bstatus\b", q):
+            return True
+        # Workflow explanation: PO → GRN → MR / complete flow.
+        if re.search(r"\b(flow|process|procedure|workflow|cycle|steps?|from\s+\w+\s+to)\b", q):
+            return True
+        if re.search(r"\b(mr|material\s+releas(?:e|es|ing)|material\s+requisit)\b", q):
+            return True
+
+    # What is / explain the PO…GRN…MR flow (even without "create").
+    if re.search(
+        r"\b(what\s+is|explain|describe|walk\s+(?:me\s+)?through|how\s+does)\b",
+        q,
+    ) and re.search(r"\b(flow|process|procedure|workflow|cycle)\b", q):
+        return True
+    if re.search(r"\bfrom\s+po\b", q) and re.search(r"\b(grn|mr)\b", q):
+        return True
+    if re.search(r"\bpo\s+to\s+grn\b", q) or re.search(r"\bgrn\s+to\s+mr\b", q):
+        return True
+
+    # Can/if status complete/active on PO — docs, not "list complete POs".
+    if re.search(
+        r"\b(can|could|if|whether|allowed|possible|how)\b",
+        q,
+    ) and re.search(r"\bstatus\b", q):
+        return True
+    if re.match(r"^(?:can|could|if|will|should|is|are|do|does|what)\b", q) and re.search(
+        r"\b(create|creat|generat|make|open|edit|modify|delete|approve|cancel|flow|process)\b",
+        q,
+    ):
+        return True
+    return False
 
 
 def _is_pending_po_query(message: str) -> bool:
     q = (message or "").lower()
+    if _looks_like_po_documentation_question(message):
+        return False
     if not _has_po_context(message):
         return False
     # Pending line-items API — only when no PO listing status (active/cancelled/…) is named.
@@ -965,37 +1066,6 @@ def _format_po_display_date(raw: object) -> str | None:
     return s
 
 
-def _format_vendor_confirmation_data(raw: object) -> str | None:
-    """Format vendor_ack_data ``{"date": [...], "qty": [...]}`` for table display."""
-    if raw is None:
-        return None
-    if isinstance(raw, str):
-        s = raw.strip()
-        return s or None
-    if not isinstance(raw, dict):
-        return str(raw).strip() or None
-    dates = raw.get("date")
-    qtys = raw.get("qty")
-    date_list = dates if isinstance(dates, list) else ([dates] if dates is not None else [])
-    qty_list = qtys if isinstance(qtys, list) else ([qtys] if qtys is not None else [])
-    if not date_list and not qty_list:
-        return None
-    parts: list[str] = []
-    count = max(len(date_list), len(qty_list))
-    for i in range(count):
-        date_val = date_list[i] if i < len(date_list) else None
-        qty_val = qty_list[i] if i < len(qty_list) else None
-        date_s = _format_po_display_date(date_val) if date_val is not None else None
-        qty_s = str(qty_val).strip() if qty_val is not None else ""
-        if date_s and qty_s:
-            parts.append(f"{date_s} (Qty: {qty_s})")
-        elif date_s:
-            parts.append(date_s)
-        elif qty_s:
-            parts.append(f"Qty: {qty_s}")
-    return "; ".join(parts) if parts else None
-
-
 def _format_po_report_row(row: dict) -> dict[str, Any]:
     # Field names match qp_api/po/po_pending_items (see PO Pending Report JSON).
     item_id = _pick_row_value(row, "item_id", "itemId", "PO Pending Report Item ID")
@@ -1003,9 +1073,17 @@ def _format_po_report_row(row: dict) -> dict[str, Any]:
     description = _pick_row_value(row, "description", "item_description", "Description")
     make = _pick_row_value(row, "make", "brand", "Make")
     pending_qty = _pick_row_value(row, "pending_qty", "pendingQty", "Pending Qty")
-    vendor_confirmation_data = _format_vendor_confirmation_data(
-        _pick_row_value(row, "vendor_ack_data", "vendor_ack_date", "vendor_confirmation_date", "Vendor Confirmation Data")
-    )
+    # Pass through qp_api vendor_ack_data (dict/null/str) so the chatbot table can format it.
+    vendor_ack_data = None
+    for _ack_key in (
+        "vendor_ack_data",
+        "vendor_ack_date",
+        "vendor_confirmation_date",
+        "Vendor Confirmation Data",
+    ):
+        if _ack_key in row:
+            vendor_ack_data = row.get(_ack_key)
+            break
     po_no = _pick_row_value(row, "po_no", "PO No", "po_number")
     po_date = _format_po_display_date(
         _pick_row_value(row, "po_date", "date", "PO Date", "po_Date")
@@ -1048,7 +1126,7 @@ def _format_po_report_row(row: dict) -> dict[str, Any]:
         "Make": make,
         "Pending Qty": pending_qty,
         "Due Date": due_date,
-        "Vendor Confirmation Data": vendor_confirmation_data,
+        "Vendor Confirmation Data": vendor_ack_data,
         "PO No": po_no,
         "PO Date": po_date,
         "PO Status": po_status,

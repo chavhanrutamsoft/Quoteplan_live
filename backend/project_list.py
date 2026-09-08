@@ -297,10 +297,6 @@ def _resolve_total_pages(qp_resp: dict) -> int | None:
     return None
 
 
-def _is_hindi_like(text: str) -> bool:
-    return bool(re.search(r"[\u0900-\u097F]", text or ""))
-
-
 def _normalize_date(d: date | None) -> str | None:
     if not d:
         return None
@@ -333,6 +329,15 @@ def _parse_query_date(raw: str | None) -> date | None:
         "%b %d %Y",
         "%B %d %Y",
     )
+    # Clamp impossible days (e.g. 2026-02-31 → 2026-02-28) so from/to ranges
+    # do not collapse to the first valid date only.
+    iso_m = re.match(r"^(\d{4})-(\d{2})-(\d{2})$", s)
+    if iso_m:
+        year, month, day = (int(iso_m.group(1)), int(iso_m.group(2)), int(iso_m.group(3)))
+        if 1 <= month <= 12:
+            last_day = calendar.monthrange(year, month)[1]
+            return date(year, month, min(max(day, 1), last_day))
+
     for fmt in candidates:
         try:
             return datetime.strptime(s, fmt).date()
@@ -371,13 +376,24 @@ def _detect_date_range_from_query(message: str) -> tuple[date, date] | None:
     # Example: "projects due date between 30 march 2026 to 31 march 2026"
     # should remain a bounded window (30->31), not get collapsed to history->30.
     explicit_between = re.search(
-        rf"(?:between|from)\s*({due_date_token})\s*(?:and|to|till|-)\s*({due_date_token})",
+        rf"(?:between|from|(?:for\s+)?(?:dates?|period|range))\s*({due_date_token})\s*(?:and|to|till|-)\s*({due_date_token})",
         q,
         flags=re.IGNORECASE,
     )
     if explicit_between:
         d1 = _parse_query_date(explicit_between.group(1))
         d2 = _parse_query_date(explicit_between.group(2))
+        if d1 and d2:
+            return (d1, d2) if d1 <= d2 else (d2, d1)
+
+    bare_date_range = re.search(
+        rf"({due_date_token})\s*(?:and|to|till|-)\s*({due_date_token})",
+        q,
+        flags=re.IGNORECASE,
+    )
+    if bare_date_range:
+        d1 = _parse_query_date(bare_date_range.group(1))
+        d2 = _parse_query_date(bare_date_range.group(2))
         if d1 and d2:
             return (d1, d2) if d1 <= d2 else (d2, d1)
 
@@ -1270,11 +1286,190 @@ def _should_show_all_records(message: str) -> bool:
 
 
 def _due_listing_intent(message: str) -> bool:
-    """True when the user is asking about project *due* / delivery dates (not only created/quotation dates)."""
+    """True when the user is asking about project *due* / delivery dates (not only created/quotation dates).
+
+    Excludes activity/task reminder questions (To-Do / notes docs) that merely say \"due\".
+    """
     q = (message or "").lower()
+    # Reminder / notification behaviour → RAG docs, not project due-date listing.
+    if re.search(r"\b(reminders?|notifications?|alerts?)\b", q):
+        return False
+    # "activity/task is due" without projects → documentation (calendar / To-Do), not project list.
+    if re.search(r"\b(activit(?:y|ies)|tasks?|to-?dos?|appointments?|calendar)\b", q):
+        if not re.search(r"\bprojects?\b", q):
+            return False
+    # Financial balance/invoice due — not project delivery due-date listing.
+    if re.search(
+        r"\b("
+        r"balance\s+due|amount\s+due|payment\s+due|outstanding\s+balance|"
+        r"invoice\s+number|payment\s+date|a/?r\b|account\s+receivable"
+        r")\b",
+        q,
+    ):
+        if not re.search(r"\bprojects?\b", q):
+            return False
     if re.search(r"\b(due|deadline|expected\s+delivery|exp_del_date)\b", q):
         return True
     if re.search(r"\b(delivery\s+date|deliver\s+by|to\s+be\s+delivered)\b", q):
+        return True
+    return False
+
+
+def _looks_like_stock_report_documentation_question(message: str) -> bool:
+    """Stock Reports module how-to / overview asks (RAG), not live project list APIs.
+
+    'Stock By Project' is a report name — the word *project* must not route to project APIs.
+    """
+    q = (message or "").strip().lower()
+    if not q:
+        return False
+    stock_report = re.search(
+        r"\b("
+        r"stock\s+reports?|"
+        r"current\s+stock(?:\s+report)?|"
+        r"historical\s+stock|"
+        r"stock\s+history|"
+        r"stock\s+by\s+project(?:\s+on\s+previous\s+date)?(?:\s+report)?|"
+        r"stock\s+on\s+previous\s+date(?:\s+report)?|"
+        r"project[\s-]wise\s+(?:stock|inventory)|"
+        r"stock\s+for\s+(?:a\s+)?(?:specific\s+)?projects?|"
+        r"inventory\s+for\s+(?:a\s+)?(?:specific\s+)?projects?|"
+        r"view\s+stock(?:\s+by\s+project|\s+on\s+previous\s+date|\s+current|\s+reports?)?|"
+        r"quantity\s+in\s+hand(?:\s+in\s+(?:current\s+)?stock\s+report)?"
+        r")\b",
+        q,
+    )
+    project_stock_ask = bool(
+        re.search(r"\b(stock|inventory)\b", q)
+        and re.search(r"\bprojects?\b", q)
+        and re.search(
+            r"\b("
+            r"historical|history|previous\s+date|past\s+date|as\s+on\s+date|"
+            r"specific\s+project|project[\s-]wise|for\s+(?:a\s+)?project"
+            r")\b",
+            q,
+        )
+    )
+    if not stock_report and not project_stock_ask:
+        return False
+    if re.search(
+        r"\b(show|shown|display|find|lookup|search|list|table|records?|rows?|give\s+me)\b",
+        q,
+    ) and not re.search(
+        r"\b("
+        r"how|what|which|explain|overview|purpose|columns?|navigate|export|"
+        r"calculated|calculation|steps?|introduction|summary|description|"
+        r"can|could|view|see|check"
+        r")\b",
+        q,
+    ):
+        return False
+    if re.search(
+        r"\b("
+        r"how|what|explain|overview|purpose|introduction|summary|"
+        r"information|details|fields?|displayed|shown|"
+        r"columns?|navigate|export|calculated|calculation|which|where|steps?|"
+        r"can\s+i\s+(?:view|see|check|get)|could\s+i\s+(?:view|see|check|get)"
+        r")\b",
+        q,
+    ):
+        return True
+    if re.match(r"^(?:can|could|is|are|will|should|do|does|what|how|which|explain)\b", q):
+        return True
+    return bool(re.search(r"\b(overview|introduction|summary|description)\b", q))
+
+
+def _looks_like_reports_module_documentation_question(message: str) -> bool:
+    """Reports Module how-to / navigation / overview (RAG), not live project list APIs.
+
+    Report names often contain 'project' (Stock By Project, Project Wise MR Report) —
+    that word must not route to project table APIs.
+    """
+    q = (message or "").strip().lower()
+    if not q:
+        return False
+    named_report = re.search(
+        r"\b("
+        r"material\s+released?\s+report|"
+        r"project[\s-]wise\s+mr\s+report|"
+        r"mr\s+report|"
+        r"material\s+release\s+report|"
+        r"so\s+report|sales\s+order\s+report|"
+        r"po\s+report|purchase\s+order\s+report|"
+        r"timesheet\s+report|"
+        r"consolidated\s+so\s+report|"
+        r"pending\s+items?\s+report|"
+        r"invoice\s+report|"
+        r"grn\s+report|"
+        r"grn\s+items?\s+report|"
+        r"tracking\s+report|"
+        r"ledger\s+report|"
+        r"aging\s+report|"
+        r"view\s+[\w\s/]+\s+report|"
+        r"\breports?\s+module\b"
+        r")\b",
+        q,
+    )
+    has_report_word = bool(re.search(r"\breports?\b", q))
+    if not named_report and not has_report_word:
+        return False
+    if re.search(
+        r"\b(show|shown|display|find|lookup|search|list|table|records?|rows?|give\s+me)\b",
+        q,
+    ) and not re.search(
+        r"\b("
+        r"how|what|which|explain|overview|purpose|columns?|navigate|navigation|export|"
+        r"calculated|calculation|steps?|introduction|summary|description|"
+        r"can|could|view|see|check"
+        r")\b",
+        q,
+    ):
+        return False
+    if re.search(
+        r"\b("
+        r"how|what|explain|overview|purpose|introduction|summary|"
+        r"information|details|fields?|displayed|shown|"
+        r"columns?|navigate|navigation|export|calculated|calculation|which|where|steps?|"
+        r"can\s+i\s+(?:view|see|check|get)|could\s+i\s+(?:view|see|check|get)"
+        r")\b",
+        q,
+    ):
+        return True
+    if re.match(r"^(?:can|could|is|are|will|should|do|does|what|how|which|explain)\b", q):
+        return True
+    if named_report:
+        return True
+    return bool(re.search(r"\b(overview|introduction|summary|description)\b", q))
+
+
+def _looks_like_module_advanced_search_documentation_question(message: str) -> bool:
+    """Advanced Search in ERP modules (AR, Invoice, PO, …) — RAG docs, not live project list."""
+    q = (message or "").strip().lower()
+    if not q or not re.search(r"\badvanced\s+search\b", q):
+        return False
+    if re.search(
+        r"\b(show|shown|display|list|give\s+me|export|download)\b",
+        q,
+    ) and not re.search(r"\b(?:can|could|how|what|is|are|will|should)\b", q):
+        return False
+    module_ctx = re.search(
+        r"\b("
+        r"a/?r\b|account\s+receivable|invoice|invoices|"
+        r"po\b|purchase\s+orders?|so\b|sales\s+orders?|"
+        r"pr\b|purchase\s+requisit(?:ions?)?|grn\b|"
+        r"lead|leads|contact|contacts|vendor|vendors|"
+        r"item\s+master|bom\b|timesheet|expense|work\s+orders?"
+        r")\b",
+        q,
+    )
+    if not module_ctx and not re.search(r"\bprojects?\b", q):
+        return False
+    if re.match(
+        r"^(?:can|could|how|what|is|are|will|should|do|does|which|where)\b",
+        q,
+    ):
+        return True
+    if re.search(r"\b(can|could)\s+(?:i|we)\s+use\s+advanced\s+search\b", q):
         return True
     return False
 
@@ -1310,6 +1505,17 @@ def _looks_like_bom_feature_explanation_question(message: str) -> bool:
     if re.search(r"\b(as[\s-]*sold|current)\b", q) and re.search(r"\breplace\b", q):
         return True
     if re.search(r"\bdifference\b", q) and re.search(r"\b(as[\s-]*sold|current)\b", q):
+        return True
+    # Notes / columns / spreadsheet-vs-folder BOM how-tos (not catalog-item project lookup).
+    if re.search(r"\b(notes?|comments?|column|columns)\b", q) and re.search(
+        r"\b(mm|material\s+management|spreadsheet|folder[\s-]?type)\b",
+        q,
+    ):
+        return True
+    if re.search(r"\b(spreadsheet|folder)[\s-]?type\b", q) and re.search(
+        r"\b(where|how|which|enter|write|add|appear|show|reflect)\b",
+        q,
+    ):
         return True
     return False
 
@@ -1393,6 +1599,7 @@ def _looks_like_knowledge_or_policy_question(message: str) -> bool:
     """True for conceptual yes/no or policy asks (RAG), not live project/API tables.
 
     Examples: "Can dummy items be reused across different projects?", "Is BOM shared between projects?"
+    Examples: "Will I receive a reminder before an activity is due?"
     """
     q = (message or "").strip().lower()
     if not q:
@@ -1406,13 +1613,28 @@ def _looks_like_knowledge_or_policy_question(message: str) -> bool:
     ):
         return False
     if re.search(r"\b(how\s+many|count|number\s+of|no\s+of|no\.\s*of|are\s+there|kitne)\b", q):
+        if _is_documentation_count_question(message):
+            return True
         return False
+    # Feature behaviour yes/no (reminders, notifications, activities / To-Do).
+    if re.match(r"^(?:can|could|is|are|will|should|would|do|does|did|may|might|who)\b", q):
+        if re.search(
+            r"\b("
+            r"reminders?|notifications?|alerts?|notified|receives?|gets?|"
+            r"activit(?:y|ies)|to-?dos?|tasks?\s+due|before\s+(?:an?\s+)?activit|"
+            r"pending\s+report|report\s+notification|overdue"
+            r")\b",
+            q,
+        ):
+            return True
     conceptual = re.search(
         r"\b("
         r"reuse[d]?|reusable|recycl|allowed|permitted|possible|support(?:ed)?|"
         r"enable[d]?|disable[d]?|difference|mean(?:ing)?|compare[d]?|versus|vs\.?|"
         r"across|between|share[d]?|same\s+\w+|transfer(?:red)?|carry[\s-]?over|"
-        r"interchangeab|duplicate[d]?|global|company[\s-]wide|multiple\s+projects?"
+        r"interchangeab|duplicate[d]?|global|company[\s-]wide|multiple\s+projects?|"
+        r"remain|retained|kept|preserved|reminder|notification|receives?|"
+        r"kya|matlab|kaise|kese|मतलब|क्या|कैसे"
         r")\b",
         q,
     )
@@ -1432,6 +1654,14 @@ def _looks_like_knowledge_or_policy_question(message: str) -> bool:
         return True
     if re.search(r"^\s*(?:what|why|when|where)\s+(?:is|are|was|were|does|do|can|could)\b", q):
         return True
+    # Conceptual meaning / compare ask without a concrete project ref → docs.
+    # Works for English and Hinglish ("matlab kya", "difference …", awkward word order).
+    if conceptual:
+        try:
+            if not _extract_project_number_candidate(message or ""):
+                return True
+        except Exception:
+            return True
     return False
 
 
@@ -1479,15 +1709,264 @@ def _looks_like_quoteplan_modules_question(message: str) -> bool:
     return False
 
 
+def _looks_like_bom_item_copy_question(message: str) -> bool:
+    """True for Copy From BOM / copy items between projects (RAG), not Project Copy & Create."""
+    q = (message or "").strip().lower()
+    if not q:
+        return False
+    if not re.search(r"\bcop(?:y|ied|ying)\b", q):
+        return False
+    if re.search(r"\bcopy\s*&\s*create\b", q):
+        return False
+    if re.search(r"\bitems?\b", q) and re.search(r"\b(?:projects?|bom)\b", q):
+        return True
+    return False
+
+
+def _looks_like_material_transfer_documentation_question(message: str) -> bool:
+    """True for MM transfer-material (incl. bulk / by PO) how-tos — RAG, not Copy & Create.
+
+    Examples:
+      - Transfer material from one project to another in bulk based on PO of destination project
+      - How to transfer material project to project
+    """
+    q = (message or "").strip().lower()
+    if not q:
+        return False
+    # Live "show/list projects" stays on project APIs.
+    if re.search(
+        r"\b(show|shown|display|list|give\s+me|export|download)\b",
+        q,
+    ) and not re.search(r"\b(transfer|move|how|can|what|where)\b", q):
+        return False
+    if re.search(r"\btransfer\s+material(?:s)?\b", q):
+        return True
+    if re.search(r"\bmaterial(?:s)?\s+transfer\b", q):
+        return True
+    if re.search(r"\bbulk\s+(?:material\s+)?transfer\b", q):
+        return True
+    if (
+        re.search(r"\b(transfer|move)\b", q)
+        and re.search(r"\b(material|materials|stock|inventory)\b", q)
+        and re.search(r"\bprojects?\b", q)
+    ):
+        return True
+    return False
+
+
+def _looks_like_project_module_documentation_question(message: str) -> bool:
+    """True for Project module UI how-to / feature explanation (RAG), not live project APIs."""
+    q = (message or "").strip().lower()
+    if not q:
+        return False
+
+    # Concrete project reference with a live verb → agent action, not documentation.
+    try:
+        ref = _extract_project_number_candidate(message or "")
+    except Exception:
+        ref = None
+    if ref and re.search(r"\b(copy|create|delete|modify)\b", q):
+        if not re.search(
+            r"\b(how|what\s+(?:information|details|happens)|which\s+details)\b",
+            q,
+        ):
+            return False
+
+    has_project = bool(
+        re.search(r"\bprojects?\b", q)
+        or re.search(r"\bcopy\s*&\s*create\b", q)
+        or re.search(r"\bproject\s+(?:p\s*&\s*l|360)\b", q)
+    )
+    if not has_project:
+        return False
+
+    # BOM item copy between projects is a separate BOM feature, not Project module copy.
+    if re.search(r"\bbom\b", q) and re.search(r"\bcop(?:y|ied|ying)\b", q):
+        return False
+    if re.search(r"\bcop(?:y|ied|ying)\b", q) and re.search(r"\bitems?\b", q):
+        return False
+
+    if re.search(r"\bcopy\s*&\s*create\b", q):
+        return True
+    if re.search(r"\bcop(?:y|ied|ying)\b", q) and re.search(
+        r"\b(information|details|data|gets?\s+copied|not\s+copied|number|quotation|"
+        r"remain|retained|kept|preserved|setting|settings)\b",
+        q,
+    ):
+        return True
+    if re.search(r"\bcop(?:y|ied|ying)\b", q) and re.search(r"\bprojects?\b", q):
+        if re.match(
+            r"^(?:does|do|is|are|will|would|should|can|could|what|which|why)\b",
+            q,
+        ):
+            return True
+        if re.search(r"\b(when\s+i\s+cop(?:y|ied|ying)|carry[\s-]?over)\b", q):
+            return True
+    if re.search(r"\bproject\s+number\b", q) and re.search(r"\bquotation\b", q):
+        return True
+
+    instructional = re.search(
+        r"\b("
+        r"how|how\s+to|how\s+do|how\s+can|how\s+should|"
+        r"where\s+(?:can|do|should|to)|"
+        r"what\s+(?:is|are|details|information|happens)|"
+        r"which\s+(?:details|fields)|"
+        r"can\s+i|explain|difference|affect|impact|view"
+        r")\b",
+        q,
+    )
+    project_feature = re.search(
+        r"\b("
+        r"quotation\s+to\s+active|status\s+(?:from|changes?\s+from|change)\s+quotation|"
+        r"advanced\s+search|export\s+(?:the\s+)?project\s+list|"
+        r"search\s+(?:for\s+)?(?:an?\s+)?existing\s+project|"
+        r"search\s+(?:for\s+)?(?:a\s+)?project\s+by|"
+        r"modify(?:ing)?\s+(?:an?\s+)?(?:existing\s+)?project|"
+        r"modifying\s+(?:a\s+)?project|"
+        r"change\s+(?:while\s+)?modifying\s+(?:a\s+)?project|"
+        r"delete\s+(?:a\s+)?project|"
+        r"assign\s+(?:users?|tasks?|labor)|"
+        r"(?:add|assign)\s+(?:or\s+assign\s+)?tasks?|"
+        r"(?:add\s+(?:a\s+)?)?(?:note|activity)|"
+        r"share\s+(?:a\s+)?project\s+note|"
+        r"project\s+p\s*&\s*l|"
+        r"total\s+material|material\s+cost|"
+        r"material.{0,25}labor.{0,25}expense|"
+        r"po.{0,40}(?:pr|grn|mr)|"
+        r"(?:pr|grn|mr).{0,40}activit"
+        r")\b",
+        q,
+    )
+    if instructional and project_feature:
+        return True
+
+    return False
+
+
+def _looks_like_information_question_not_live_action(message: str) -> bool:
+    """True when the user wants documentation, not a live project/API table action."""
+    if not _looks_like_documentation_question(message):
+        return False
+    return not _looks_like_project_list_request(message)
+
+
+_PROJECT_ROLE_PHRASE_RE = re.compile(
+    r"\bproject\s+(?:manager|supervisor|engineer|coordinator|lead|owner)\b",
+    re.IGNORECASE,
+)
+
+
+def _query_without_project_roles(message: str) -> str:
+    """Strip role phrases so 'project manager' does not match live project listing."""
+    return _PROJECT_ROLE_PHRASE_RE.sub(" ", message or "")
+
+
+def _mentions_live_project_entity(message: str) -> bool:
+    """True when the user asks about project records, not role names like 'project manager'."""
+    q = _query_without_project_roles(message).strip().lower()
+    if re.search(r"\bprojects\b", q):
+        return True
+    if re.search(r"\bproject\s+(?:no|number|id|list|status)\b", q):
+        return True
+    if re.search(r"\bproject\s+status\b", q):
+        return True
+    if re.search(r"\bproject\b", q) and re.search(
+        r"\b(show|shown|display|list|find|lookup|search|give|latest|newest|oldest|top|recent)\b",
+        q,
+    ):
+        return True
+    return False
+
+
+def _is_documentation_count_question(message: str) -> bool:
+    """'how many methods/ways to create X' — documentation overview, not live API count."""
+    q = (message or "").strip().lower()
+    if not re.search(r"\b(how\s+many|number\s+of|no\s+of|no\.\s+of)\b", q):
+        return False
+    if re.search(r"\b(?:methods?|ways?|options?)\b", q) and re.search(
+        r"\b(?:create|delete|modify|copy|import|export|add|make|generate)\b",
+        q,
+    ):
+        return True
+    try:
+        from backend.rag import _is_methods_overview_question
+
+        return _is_methods_overview_question(message)
+    except Exception:
+        return False
+
+
+def _is_live_data_count_question(message: str) -> bool:
+    """Live count asks (how many active projects) — agent/API, not documentation."""
+    q = (message or "").strip().lower()
+    if not re.search(r"\b(how\s+many|count|number\s+of|no\s+of|no\.\s+of|kitne|कितने)\b", q):
+        return False
+    return not _is_documentation_count_question(message)
+
+
+def _looks_like_timesheet_expense_policy_question(message: str) -> bool:
+    """Timesheet/expense approval, rejection, or status-outcome policy (RAG docs)."""
+    q = (message or "").strip().lower()
+    if not q:
+        return False
+    module = bool(
+        re.search(r"\b(?:timesheet|time\s+sheets?|expensesheet|expense\s+sheets?)\b", q)
+    )
+    if not module:
+        return False
+    if re.search(
+        r"\b(?:"
+        r"approv(?:e|al|ed)?|reject(?:ed|ion|s)?|supervisor|manager|client|"
+        r"last\s+status|final\s+status|status\s+updates?"
+        r")\b",
+        q,
+    ):
+        return True
+    try:
+        from backend.rag import (
+            _is_status_outcome_question,
+            _query_is_approval_status_workflow_question,
+        )
+
+        return _is_status_outcome_question(message) or _query_is_approval_status_workflow_question(
+            message
+        )
+    except Exception:
+        return False
+
+
 def _looks_like_documentation_question(message: str) -> bool:
     """True for how-to / setup / configuration asks (RAG), not live project table APIs."""
     q = (message or "").strip().lower()
     if not q:
         return False
+    if _looks_like_timesheet_expense_policy_question(message):
+        return True
+    if _is_documentation_count_question(message):
+        return True
     if _looks_like_bom_feature_explanation_question(message):
+        return True
+    if _looks_like_bom_item_copy_question(message):
+        return True
+    if _looks_like_material_transfer_documentation_question(message):
+        return True
+    if _looks_like_module_advanced_search_documentation_question(message):
+        return True
+    if _looks_like_stock_report_documentation_question(message):
+        return True
+    if _looks_like_reports_module_documentation_question(message):
+        return True
+    if _looks_like_project_module_documentation_question(message):
         return True
     if _looks_like_knowledge_or_policy_question(message):
         return True
+    try:
+        from backend.po_operations import _looks_like_po_documentation_question
+
+        if _looks_like_po_documentation_question(message):
+            return True
+    except Exception:
+        pass
     if _looks_like_issue_or_troubleshooting_question(message):
         return True
     if _looks_like_project_bom_configuration_question(message):
@@ -1496,26 +1975,28 @@ def _looks_like_documentation_question(message: str) -> bool:
         return True
     if _looks_like_quoteplan_modules_question(message):
         return True
-    # Status/count listing is handled by project-graph handlers, not documentation.
-    if re.search(r"\b(how\s+many|count|number\s+of|no\s+of|no\.\s*of|kitne|कितने)\b", q):
+    # Live status/count listing is handled by project-graph handlers, not documentation.
+    if _is_live_data_count_question(message):
         return False
     explicit_project_data_ask = bool(
         re.search(
             r"\b(list|table|records?|rows?|columns?)\b",
             q,
         )
-        and re.search(r"\bprojects?\b", q)
+        and _mentions_live_project_entity(message)
         or re.search(
             r"\b(show|shown|display|find|lookup|search|dikhao|dikhaiye|dikhaao|give\s+me)\b.{0,25}\bprojects?\b",
-            q,
+            _query_without_project_roles(message).lower(),
         )
         or re.search(
             r"\bprojects?\b.{0,25}\b(show|shown|display|find|lookup|search|list|table)\b",
-            q,
+            _query_without_project_roles(message).lower(),
         )
     )
     how_pat = (
         r"\b(how|how\s+to|how\s+do\s+i|how\s+can\s+i|how\s+should\s+i|"
+        r"where\s+should\s+i|where\s+do\s+i|where\s+can\s+i|where\s+to|"
+        r"which\s+(?:column|field|tab|screen|option)|"
         r"kaise|kese|कैसे|steps?|process|procedure|guide|tutorial|explain|walk\s+me\s+through)\b"
     )
     if re.search(how_pat, q):
@@ -1539,13 +2020,15 @@ def _looks_like_project_list_request(message: str) -> bool:
     # How-to / settings / BOM mapping → RAG, not project table API.
     if _looks_like_documentation_question(message):
         return False
+    if _looks_like_material_transfer_documentation_question(message):
+        return False
     if _looks_like_issue_or_troubleshooting_question(message):
         return False
     if _looks_like_knowledge_or_policy_question(message):
         return False
     # "project status ..." counts as a project listing ask (status column / filter), not only "projects".
     has_projects = bool(
-        re.search(r"\bprojects?\b", q)
+        _mentions_live_project_entity(message)
         or re.search(r"\bproject\s+status\b", q)
         or (
             re.search(r"\brecords?\b", q)
@@ -1556,12 +2039,19 @@ def _looks_like_project_list_request(message: str) -> bool:
             and _detect_date_range_from_query(message) is not None
         )
     )
-    # e.g. "which are due in the last 3 months" (no explicit "projects" token)
+    # e.g. "which are due in the last 3 months" (must mention projects or a delivery due-date field)
     has_due_listing = bool(
         _due_listing_intent(message)
         and re.search(
-            r"\b(which|what|show|list|give|display|find|all|tell|are|is)\b",
+            r"\b(which|what|show|list|give|display|find|all|tell)\b",
             q,
+        )
+        and (
+            _mentions_live_project_entity(message)
+            or re.search(
+                r"\b(due\s+date|expected\s+delivery|delivery\s+date|exp_del_date)\b",
+                q,
+            )
         )
     )
     if not has_projects and not has_due_listing:
@@ -1679,7 +2169,6 @@ def _friendly_summary(
     date_to_p = _pretty_date(date_to)
     filter_by_due = (date_filter_field or "").strip().lower() == "due_date"
     date_label_en = "due date" if filter_by_due else "date created"
-    date_label_hi = "due date" if filter_by_due else "date created"
     single_day = bool(date_from_p and date_to_p and date_from_p == date_to_p)
     status_ctx = ""
     if status_labels:
@@ -1689,27 +2178,7 @@ def _friendly_summary(
             status_ctx = " for statuses: " + ", ".join(status_labels)
     note = ""
     if capped_at_chatbot_limit:
-        note = "\n\n" + (
-            CHATBOT_PROJECT_TABLE_FULL_LIST_NOTE_HI if _is_hindi_like(message) else CHATBOT_PROJECT_TABLE_FULL_LIST_NOTE_EN
-        )
-    if _is_hindi_like(message):
-        window = (
-            f"{date_label_hi} {date_from_p} par"
-            if single_day and date_from_p
-            else (
-                f"{date_label_hi} {date_from_p} se {date_to_p}"
-                if date_from_p and date_to_p
-                else "date range ke beech"
-            )
-        )
-        if is_all and not capped_at_chatbot_limit:
-            return f"{total_str} projects{status_ctx} {window} milte hain. Saare records table me dikha diye gaye.{note}"
-        if capped_at_chatbot_limit:
-            return (
-                f"{total_str} projects{status_ctx} {window} milte hain. "
-                f"Assistant table me pehle {display_records} dikha rahe hain (Load more se {_CHATBOT_PROJECT_TABLE_MAX_ROWS} tak).{note}"
-            )
-        return f"{total_str} projects{status_ctx} {window} milte hain. Shuruaat me top {display_records} records dikha raha hoon.{note}"
+        note = "\n\n" + CHATBOT_PROJECT_TABLE_FULL_LIST_NOTE_EN
 
     window = (
         f"with {date_label_en} on {date_from_p}"
@@ -2055,6 +2524,9 @@ def _is_project_name_based_search_query(message: str) -> bool:
     if not raw:
         return False
 
+    if _looks_like_documentation_question(message):
+        return False
+
     q = _normalize_lookup_query_text(raw)
     if not q or not re.search(r"\bproject\b", q):
         return False
@@ -2090,13 +2562,17 @@ def _is_project_name_based_search_query(message: str) -> bool:
         return True
 
     if re.search(
-        r"\b(?:for|in)\s+project\s+(?!name\b|no\b|number\b|#)(.+?)(?:\?|$|\.)",
+        r"\b(?:for|in)\s+project\s+(?!name\b|no\b|number\b|#|p\s*&\s*l\b|pnl\b|profit\b|360\b|"
+        r"module\b|tab\b|tabs\b|details?\b|list\b|overview\b|status\b|activity\b|bom\b|notes?\b)"
+        r"(.+?)(?:\?|$|\.)",
         raw,
         flags=re.IGNORECASE,
     ):
         if not _has_explicit_project_or_quotation_ref(raw):
             segment = re.search(
-                r"\b(?:for|in)\s+project\s+(?!name\b|no\b|number\b|#)(.+?)(?:\?|$|\.)",
+                r"\b(?:for|in)\s+project\s+(?!name\b|no\b|number\b|#|p\s*&\s*l\b|pnl\b|profit\b|360\b|"
+                r"module\b|tab\b|tabs\b|details?\b|list\b|overview\b|status\b|activity\b|bom\b|notes?\b)"
+                r"(.+?)(?:\?|$|\.)",
                 raw,
                 flags=re.IGNORECASE,
             )
@@ -2575,6 +3051,44 @@ def _extract_manager_terms(message: str) -> list[str]:
     return [w for w in value.split() if len(w) >= 2][:4]
 
 
+def _extract_created_by_terms(message: str) -> list[str]:
+    """Extract creator/user filter from 'created by Admin' style queries."""
+    raw = (message or "").strip()
+    m = re.search(
+        r"\b(?:created|create|entered|added)\s+by\s+([a-z0-9][a-z0-9\s._&-]{1,80})",
+        raw,
+        flags=re.IGNORECASE,
+    )
+    if not m:
+        return []
+    value = re.split(
+        r"\b(and|or|status|between|from|to|with|projects?)\b",
+        (m.group(1) or "").strip(),
+        flags=re.IGNORECASE,
+    )[0].strip(" -_.")
+    if not value:
+        return []
+    return [value] if " " not in value else [w for w in value.split() if len(w) >= 2][:4]
+
+
+def _row_created_by_haystack(row: dict) -> str:
+    return " ".join(
+        _safe_text(row.get(key))
+        for key in (
+            "created_by",
+            "createdBy",
+            "user_name",
+            "userName",
+            "entered_by",
+            "enteredBy",
+            "created_user",
+            "createdUser",
+            "username",
+            "user",
+        )
+    ).strip()
+
+
 def _extract_numeric_filters(message: str) -> list[tuple[str, str, float, float | None]]:
     q = _normalize_lookup_query_text(message)
     out: list[tuple[str, str, float, float | None]] = []
@@ -2614,6 +3128,8 @@ def _extract_sort_and_limit(message: str) -> tuple[str | None, bool, int | None]
         sort_key = "date_created"
     if re.search(r"\b(oldest|asc|ascending|lowest)\b", q):
         desc = False
+    if limit is None and re.search(r"\b(?:latest|newest|most\s+recent)\b", q):
+        limit = 1
     return (sort_key, desc, limit)
 
 
@@ -2628,6 +3144,7 @@ def _row_matches_lookup_filters(
     customer_contains: str | None,
     project_name_contains: str | None,
     manager_terms: list[str],
+    created_by_terms: list[str],
     text_terms: list[str],
     actual_cost_filter: float | None,
     numeric_filters: list[tuple[str, str, float, float | None]],
@@ -2713,6 +3230,13 @@ def _row_matches_lookup_filters(
             return False
         for t in manager_terms:
             if t.lower() not in mgr_hay:
+                return False
+    if created_by_terms:
+        creator_hay = _row_created_by_haystack(row).lower()
+        if not creator_hay:
+            return False
+        for t in created_by_terms:
+            if t.lower() not in creator_hay:
                 return False
     for field, op, v1, v2 in numeric_filters:
         base = _extract_actual_cost(row) if field == "actual_cost" else _extract_quoted_price(row)
@@ -2806,6 +3330,7 @@ def get_project_by_number_answer_from_query(
     if not project_name_contains and not (ref and is_project_name_only_ask):
         project_name_contains = _extract_project_name_for_lookup(raw_msg)
     manager_terms = _extract_manager_terms(raw_msg)
+    created_by_terms = _extract_created_by_terms(raw_msg)
     numeric_filters = _extract_numeric_filters(raw_msg)
     api_column_filters = _extract_project_api_column_filters(
         raw_msg,
@@ -2925,6 +3450,7 @@ def get_project_by_number_answer_from_query(
                 customer_contains=customer_contains,
                 project_name_contains=project_name_contains,
                 manager_terms=manager_terms,
+                created_by_terms=created_by_terms,
                 text_terms=text_terms,
                 actual_cost_filter=actual_cost_filter,
                 numeric_filters=numeric_filters,
@@ -3064,6 +3590,90 @@ def get_project_by_number_answer_from_query(
     return {"answer": answer, "project_list": payload}
 
 
+def _has_project_list_filters(message: str) -> bool:
+    """True when the user narrowed the list (status, dates, customer, etc.)."""
+    if _should_show_all_records(message):
+        return True
+    if _detect_date_range_from_query(message):
+        return True
+    if _detect_statuses_from_query(message):
+        return True
+    if _extract_excluded_statuses_from_query(message):
+        return True
+    if _extract_due_date_filter_from_query(message):
+        return True
+    customer_name_for_api = _extract_customer_name_for_api_filter(message)
+    customer_or_terms, customer_contains = _extract_customer_or_filters(message)
+    if customer_name_for_api or customer_or_terms or customer_contains:
+        return True
+    if _extract_project_name_contains(message):
+        return True
+    if _extract_manager_terms(message):
+        return True
+    if _extract_created_by_terms(message):
+        return True
+    if _extract_numeric_filters(message):
+        return True
+    if _extract_project_api_column_filters(message):
+        return True
+    sort_key, _, explicit_limit = _extract_sort_and_limit(message)
+    return sort_key is not None or explicit_limit is not None
+
+
+def _project_list_clarification_options(message: str) -> list[str]:
+    raw = (message or "").strip()
+    options: list[str] = []
+    seen: set[str] = set()
+
+    def _add(option: str) -> None:
+        cleaned = option.strip()
+        if not cleaned or cleaned in seen:
+            return
+        seen.add(cleaned)
+        options.append(cleaned)
+
+    date_range = _detect_date_range_from_query(raw)
+    if date_range:
+        d_from, d_to = clamp_project_chatbot_date_range(date_range[0], date_range[1])
+        _add(f"Show list of projects between {d_from.isoformat()} and {d_to.isoformat()}.")
+
+    requested_statuses = _detect_statuses_from_query(raw)
+    if requested_statuses:
+        status_label = " and ".join(sorted(requested_statuses))
+        today = date.today()
+        month_start = today.replace(day=1).isoformat()
+        _add(
+            f"Show project list for status {status_label} between {month_start} and {today.isoformat()}."
+        )
+
+    customer_name = _extract_customer_name_for_api_filter(raw)
+    if customer_name:
+        _add(f"Show project list for customer {customer_name} last 3 months.")
+
+    today = date.today()
+    quarter_start = today.replace(month=((today.month - 1) // 3) * 3 + 1, day=1).isoformat()
+    fallbacks = (
+        f"Show list of projects between {quarter_start} and {today.isoformat()}.",
+        "Show project list for status active and quotation between 2026-01-01 to 2026-03-31.",
+        "Show quotation, active, complete projects last 3 months.",
+    )
+    for fallback in fallbacks:
+        if len(options) >= 3:
+            break
+        _add(fallback)
+    return options[:3]
+
+
+def _project_list_clarification(message: str) -> dict[str, Any]:
+    options = _project_list_clarification_options(message)
+    intro = (
+        "I'm not sure which project list you want. Please specify a status, customer, "
+        "due date, or a date range.\n\nExamples:\n"
+    )
+    examples = "\n".join(f"- {opt}" for opt in options)
+    return {"answer": intro + examples}
+
+
 def get_project_list_answer_from_query(
     message: str,
     domain_chatbot: str | None = None,
@@ -3077,6 +3687,9 @@ def get_project_list_answer_from_query(
 
     if not _looks_like_project_list_request(raw_msg):
         return None
+
+    if not _has_project_list_filters(raw_msg):
+        return _project_list_clarification(raw_msg)
 
     today = date.today()
     date_range = _detect_date_range_from_query(raw_msg)
@@ -3186,6 +3799,7 @@ def get_project_list_answer_from_query(
         customer_name_for_api = None
     project_name_contains = _extract_project_name_contains(raw_msg)
     manager_terms = _extract_manager_terms(raw_msg)
+    created_by_terms = _extract_created_by_terms(raw_msg)
     numeric_filters = _extract_numeric_filters(raw_msg)
     sort_key, sort_desc, explicit_limit = _extract_sort_and_limit(raw_msg)
     has_local_filters = bool(
@@ -3195,6 +3809,7 @@ def get_project_list_answer_from_query(
         or customer_contains
         or project_name_contains
         or manager_terms
+        or created_by_terms
         or numeric_filters
         or local_created_date_filter
         or local_due_date_filter
@@ -3320,6 +3935,7 @@ def get_project_list_answer_from_query(
                 customer_contains=customer_contains,
                 project_name_contains=project_name_contains,
                 manager_terms=manager_terms,
+                created_by_terms=created_by_terms,
                 text_terms=[],
                 actual_cost_filter=None,
                 numeric_filters=numeric_filters,

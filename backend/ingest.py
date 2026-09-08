@@ -13,10 +13,10 @@ from typing import Any
 from docx import Document
 from docx.table import Table
 from docx.text.paragraph import Paragraph
-from qdrant_client.models import Distance, PointStruct, VectorParams
+from qdrant_client.models import Distance, PointStruct, VectorParams, PayloadSchemaType
 from sentence_transformers import SentenceTransformer
 
-from backend.config import get_settings, get_doc_path, get_qdrant_path, get_qdrant_client
+from backend.config import get_settings, get_doc_paths, get_qdrant_path, get_qdrant_client
 
 
 # Larger chunks = fewer splits = less step loss. ~1000 tokens, overlap 100.
@@ -297,7 +297,108 @@ def extract_hierarchical_blocks(path: Path) -> list[dict[str, Any]]:
                         current_links.append(link)
 
     flush_content()
-    return blocks
+    return merge_video_blocks_with_steps(blocks)
+
+
+_YOUTUBE_RE = re.compile(r"(?:youtu\.be|youtube\.com)", re.IGNORECASE)
+
+
+def _strip_section_prefix(content: str) -> str:
+    return re.sub(r"^\[Section:[^\]]*\]\s*", "", content or "", flags=re.IGNORECASE).strip()
+
+
+def _is_thin_video_block(content: str, video_links: list | None) -> bool:
+    """True when block is mostly a video title/URL with little procedure text."""
+    body = _strip_section_prefix(content)
+    without_urls = re.sub(r"https?://\S+", "", body).strip()
+    without_urls = re.sub(r"\s+", " ", without_urls).strip(" -–—|:")
+    if (video_links or []) and len(without_urls) < 80:
+        return True
+    if _YOUTUBE_RE.search(body) and len(without_urls) < 80:
+        return True
+    return False
+
+
+def _is_steps_path(path_str: str) -> bool:
+    last = (path_str or "").split(" > ")[-1].strip().lower().rstrip(":")
+    return bool(re.match(r"^steps?\b", last))
+
+
+def _dedupe_video_links(links: list[dict[str, str]]) -> list[dict[str, str]]:
+    out: list[dict[str, str]] = []
+    seen: set[str] = set()
+    for link in links or []:
+        if not isinstance(link, dict):
+            continue
+        url = (link.get("url") or "").strip()
+        if not url or url in seen:
+            continue
+        seen.add(url)
+        out.append(link)
+    return out
+
+
+def merge_video_blocks_with_steps(blocks: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Merge thin video-only sections into the following Steps child.
+
+    RAG docs often place the YouTube line under an H2 and the procedure under a
+    following H3 'Steps:'. Keeping them separate made embeddings retrieve the
+    video stub without steps (LLM answered 'not covered') and left video_links
+    only on the stub chunk.
+    """
+    if not blocks:
+        return blocks
+    merged: list[dict[str, Any]] = []
+    i = 0
+    while i < len(blocks):
+        cur = blocks[i]
+        if i + 1 < len(blocks):
+            nxt = blocks[i + 1]
+            cur_path = cur.get("path") or []
+            nxt_path = nxt.get("path") or []
+            cur_links = cur.get("video_links") or []
+            thin = _is_thin_video_block(cur.get("content") or "", cur_links)
+            steps_child = (
+                thin
+                and _is_steps_path(nxt.get("path_str") or "")
+                and bool(cur_path)
+                and len(nxt_path) == len(cur_path) + 1
+                and nxt_path[:-1] == cur_path
+            )
+            if steps_child:
+                body_cur = _strip_section_prefix(cur.get("content") or "")
+                body_nxt = _strip_section_prefix(nxt.get("content") or "")
+                combined = "\n\n".join(p for p in (body_cur, body_nxt) if p).strip()
+                merged.append({
+                    "path": list(cur_path),
+                    "path_str": cur.get("path_str") or " > ".join(cur_path),
+                    "content": combined,
+                    "video_links": _dedupe_video_links(
+                        list(cur_links) + list(nxt.get("video_links") or [])
+                    ),
+                })
+                i += 2
+                continue
+            # Thin video followed by any Steps descendant: copy videos onto steps block
+            if (
+                thin
+                and _is_steps_path(nxt.get("path_str") or "")
+                and cur_path
+                and len(nxt_path) > len(cur_path)
+                and nxt_path[: len(cur_path)] == cur_path
+            ):
+                nxt = dict(nxt)
+                nxt["video_links"] = _dedupe_video_links(
+                    list(cur_links) + list(nxt.get("video_links") or [])
+                )
+                # Keep thin parent (for title match) AND enriched steps
+                merged.append(cur)
+                merged.append(nxt)
+                i += 2
+                continue
+        merged.append(cur)
+        i += 1
+    return merged
 
 
 def _split_long_content(
@@ -343,12 +444,21 @@ def _split_long_content(
 def build_chunks(
     blocks: list[dict[str, Any]],
     source_file: str,
+    *,
+    module_prefix: str | None = None,
+    start_index: int = 0,
 ) -> list[dict[str, Any]]:
-    """Build chunks with section path and video_links from the document (no external JSON)."""
+    """Build chunks with section path and video_links from the document (no external JSON).
+
+    If module_prefix is set, section_path and [Section: ...] become
+    \"{module_prefix} > {path}\" for module-aware retrieval.
+    """
     chunks: list[dict[str, Any]] = []
-    chunk_index = 0
+    chunk_index = start_index
     for block in blocks:
         path_str = block.get("path_str") or "Document"
+        if module_prefix:
+            path_str = f"{module_prefix} > {path_str}"
         content = (block.get("content") or "").strip()
         if not content:
             continue
@@ -388,22 +498,44 @@ def get_embeddings(model: SentenceTransformer, texts: list[str]) -> list[list[fl
 
 
 def run_ingest() -> dict[str, Any]:
-    """Run full ingest pipeline: read docx -> hierarchical blocks -> chunk -> embed -> Qdrant upsert."""
+    """Run full ingest pipeline: read module docx folder -> hierarchical blocks -> chunk -> embed -> Qdrant."""
     settings = get_settings()
 
-    doc_path = get_doc_path()
-    if not doc_path.exists():
-        raise FileNotFoundError(f"Document not found: {doc_path}")
+    doc_paths = get_doc_paths()
+    if not doc_paths:
+        raise FileNotFoundError(
+            "No .docx files found. Set DOCS_DIR (default docs/RAG_Based_Doc) or DOC_PATH."
+        )
 
     qdrant_path = get_qdrant_path()
     if not (settings.qdrant_url or "").strip():
         qdrant_path.mkdir(parents=True, exist_ok=True)
 
-    source_name = doc_path.name
-    blocks = extract_hierarchical_blocks(doc_path)
-    chunks = build_chunks(blocks, source_name)
+    all_chunks: list[dict[str, Any]] = []
+    files_processed: list[str] = []
+    next_index = 0
+    for doc_path in doc_paths:
+        source_name = doc_path.name
+        module_prefix = doc_path.stem  # e.g. "Lead Module"
+        blocks = extract_hierarchical_blocks(doc_path)
+        file_chunks = build_chunks(
+            blocks,
+            source_name,
+            module_prefix=module_prefix,
+            start_index=next_index,
+        )
+        all_chunks.extend(file_chunks)
+        next_index = (file_chunks[-1]["chunk_index"] + 1) if file_chunks else next_index
+        files_processed.append(source_name)
+
+    chunks = all_chunks
     if not chunks:
-        return {"status": "ok", "chunks_indexed": 0, "message": "No content extracted"}
+        return {
+            "status": "ok",
+            "chunks_indexed": 0,
+            "files_processed": files_processed,
+            "message": "No content extracted",
+        }
 
     model = SentenceTransformer(settings.embedding_model)
     model_dim = getattr(model, "get_sentence_embedding_dimension", lambda: None)()
@@ -426,6 +558,36 @@ def run_ingest() -> dict[str, Any]:
         collection_name=collection,
         vectors_config=VectorParams(size=dim, distance=Distance.COSINE),
     )
+    # Text indexes enable hybrid (vector + keyword) retrieval on section titles and body.
+    try:
+        from qdrant_client.models import PayloadSchemaType, TextIndexParams, TokenizerType
+
+        text_schema = TextIndexParams(
+            type="text",
+            tokenizer=TokenizerType.WORD,
+            min_token_len=2,
+            max_token_len=40,
+            lowercase=True,
+        )
+        for field in ("text", "section_path", "source_file"):
+            client_qdrant.create_payload_index(
+                collection_name=collection,
+                field_name=field,
+                field_schema=text_schema,
+            )
+    except Exception:
+        # Older servers: fall back to generic text schema if params unsupported
+        try:
+            from qdrant_client.models import PayloadSchemaType
+
+            for field in ("text", "section_path", "source_file"):
+                client_qdrant.create_payload_index(
+                    collection_name=collection,
+                    field_name=field,
+                    field_schema=PayloadSchemaType.TEXT,
+                )
+        except Exception:
+            pass
 
     points = [
         PointStruct(
@@ -450,5 +612,7 @@ def run_ingest() -> dict[str, Any]:
         "status": "ok",
         "chunks_indexed": len(chunks),
         "chunks_with_video_links": chunks_with_links,
+        "files_processed": len(files_processed),
+        "files": files_processed,
         "collection": collection,
     }

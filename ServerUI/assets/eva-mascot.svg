@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none" aria-hidden="true">
+  <defs>
+    <linearGradient id="evaBody" x1="18" y1="8" x2="102" y2="112" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#00a3ea"/>
+      <stop offset="1" stop-color="#1d4ed8"/>
+    </linearGradient>
+    <linearGradient id="evaFaceGlow" x1="40" y1="32" x2="80" y2="72" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#ffffff" stop-opacity="0.95"/>
+      <stop offset="1" stop-color="#e0f2fe" stop-opacity="0.9"/>
+    </linearGradient>
+    <linearGradient id="evaAntenna" x1="58" y1="6" x2="62" y2="22" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#7dd3fc"/>
+      <stop offset="1" stop-color="#38bdf8"/>
+    </linearGradient>
+    <filter id="evaShadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#1d4ed8" flood-opacity="0.22"/>
+    </filter>
+    <filter id="evaSparkle" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="1.2" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <!-- soft ground shadow -->
+  <ellipse cx="60" cy="108" rx="34" ry="6" fill="#1d4ed8" opacity="0.12"/>
+
+  <!-- main head -->
+  <rect x="22" y="24" width="76" height="72" rx="22" fill="url(#evaBody)" filter="url(#evaShadow)"/>
+
+  <!-- ear pods -->
+  <rect x="10" y="46" width="14" height="28" rx="7" fill="url(#evaBody)"/>
+  <rect x="96" y="46" width="14" height="28" rx="7" fill="url(#evaBody)"/>
+  <rect x="12" y="50" width="10" height="20" rx="5" fill="#38bdf8" opacity="0.45"/>
+
+  <!-- face screen -->
+  <rect x="32" y="36" width="56" height="48" rx="14" fill="url(#evaFaceGlow)"/>
+
+  <!-- eyes -->
+  <circle cx="48" cy="54" r="5.5" fill="#0f4c81"/>
+  <circle cx="72" cy="54" r="5.5" fill="#0f4c81"/>
+  <circle cx="50" cy="52.5" r="2" fill="#ffffff" opacity="0.9"/>
+  <circle cx="74" cy="52.5" r="2" fill="#ffffff" opacity="0.9"/>
+
+  <!-- smile -->
+  <path d="M46 66c4.2 3.6 9.8 3.6 14 0" stroke="#0f4c81" stroke-width="2.8" stroke-linecap="round"/>
+
+  <!-- antenna -->
+  <rect x="58" y="10" width="4" height="18" rx="2" fill="url(#evaAntenna)"/>
+  <circle cx="60" cy="9" r="5.5" fill="#38bdf8" filter="url(#evaSparkle)"/>
+  <circle cx="60" cy="9" r="2.5" fill="#ffffff" opacity="0.85"/>
+
+  <!-- AI sparkles -->
+  <path d="M94 28l1.2 3.6h3.8l-3.1 2.3 1.2 3.6L94 35.2l-3.1 2.3 1.2-3.6-3.1-2.3h3.8L94 28z" fill="#7dd3fc" opacity="0.9"/>
+  <path d="M24 34l0.8 2.4h2.6l-2.1 1.5 0.8 2.4L24 38.4l-2.1 1.5 0.8-2.4-2.1-1.5h2.6L24 34z" fill="#bae6fd" opacity="0.85"/>
+  <circle cx="88" cy="88" r="2.5" fill="#ffffff" opacity="0.55"/>
+  <circle cx="28" cy="78" r="2" fill="#ffffff" opacity="0.4"/>
+
+  <!-- subtle Q-inspired ring accent -->
+  <circle cx="60" cy="60" r="38" stroke="#ffffff" stroke-width="1.2" opacity="0.12"/>
+</svg>

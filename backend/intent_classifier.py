@@ -30,6 +30,9 @@ _ACTION_TYPES = (
     "po-status-listing",
     "project-pnl",
     "item-catalog-projects",
+    "timesheet-pto-user-wise",
+    "timesheet-weekly-user-wise",
+    "timesheet-weekly-project-wise",
 )
 
 _ROUTE_ACTION_TYPES = _ACTION_TYPES + ("rag",)
@@ -82,6 +85,9 @@ _ACTION_API_HINTS: dict[str, str] = {
     "po-status-listing": "po_status_listing_handler",
     "project-pnl": "project_pnl_handler",
     "item-catalog-projects": "item_catalog_projects_handler",
+    "timesheet-pto-user-wise": "timesheet_operations_handler",
+    "timesheet-weekly-user-wise": "timesheet_operations_handler",
+    "timesheet-weekly-project-wise": "timesheet_operations_handler",
 }
 
 _ACTION_REQUIRED_ENTITIES: dict[str, tuple[str, ...]] = {
@@ -97,18 +103,62 @@ def _clean_json(raw: str) -> str:
     return raw.strip().replace("```json", "").replace("```", "").strip()
 
 
+def _is_conceptual_information_ask(q: str) -> bool:
+    """True for meaning / how-it-works asks — docs, not a live data fetch."""
+    return bool(
+        re.search(
+            r"\b("
+            r"what\s+is|what'?s|what\s+are|define|definition|describe|explain|meaning|"
+            r"difference|differences|differ|versus|vs\.?|compare|comparison|compared|variance|"
+            r"how\s+(?:is|are|to\s+calculate|does|do|can|should)|"
+            r"which\s+(?:field|column|variable)|purpose\s+of|calculated|calculation|"
+            # Common Hindi/Hinglish meaning asks
+            r"kya|matlab|kaise|kese|मतलब|क्या|कैसे"
+            r")\b",
+            q,
+        )
+    )
+
+
+def _has_live_data_fetch_verb(q: str) -> bool:
+    return bool(
+        re.search(
+            r"\b("
+            r"show|shown|display|list|fetch|get|give\s+me|lookup|search|"
+            r"dikhao|dikhaiye|dikhaao|export|download|table|records?"
+            r")\b",
+            q,
+        )
+    )
+
+
 def _is_cost_or_pnl_information_question(q: str) -> bool:
-    if re.search(r"\b(p\s*&\s*l|pnl|profit\s+and\s+loss)\b", q):
-        return True
-    if re.search(r"\b(quoted|quotation|quote|estimate|budget)\b", q) and re.search(
-        r"\b(actual|realized|realised)\b", q
-    ):
-        return True
-    if re.search(r"\b(cost|price|amount)\b", q) and re.search(
-        r"\b(vs\.?|versus|compared|comparison|difference|variance)\b", q
-    ):
-        return True
-    return False
+    """Live P&L API fetch — only when the user wants live numbers, not feature docs."""
+    try:
+        from backend.project_list import _extract_project_number_candidate
+
+        has_ref = bool(_extract_project_number_candidate(q))
+    except Exception:
+        has_ref = False
+
+    mentions_pnl = bool(re.search(r"\b(p\s*&\s*l|pnl|profit\s+and\s+loss)\b", q))
+    mentions_compare_fields = bool(
+        re.search(r"\b(quoted|quotation|quote|estimate|budget)\b", q)
+        and re.search(r"\b(actual|realized|realised|current)\b", q)
+    )
+    mentions_cost_compare = bool(
+        re.search(r"\b(cost|price|amount)\b", q)
+        and re.search(r"\b(vs\.?|versus|compared|comparison|difference|variance)\b", q)
+    )
+    if not (mentions_pnl or mentions_compare_fields or mentions_cost_compare):
+        return False
+
+    # Conceptual / awkward phrasing without a project ref → documentation (RAG).
+    if not has_ref and not _has_live_data_fetch_verb(q):
+        return False
+    if _is_conceptual_information_ask(q) and not has_ref:
+        return False
+    return True
 
 
 def _extract_entities(message: str) -> dict[str, Any]:
@@ -235,11 +285,29 @@ def _detect_multi_actions(message: str) -> list[str]:
     )
     actions: list[str] = []
     if _has_po_context(message) and re.search(PARTIAL_RECEIVED_WORDS, q):
-        actions.append("po-partial-received")
+        try:
+            from backend.po_operations import _looks_like_po_documentation_question
+
+            if not _looks_like_po_documentation_question(message):
+                actions.append("po-partial-received")
+        except Exception:
+            actions.append("po-partial-received")
     elif _has_po_context(message) and re.search(PO_STATUS_LISTING_WORDS, q):
-        actions.append("po-status-listing")
+        try:
+            from backend.po_operations import _looks_like_po_documentation_question
+
+            if not _looks_like_po_documentation_question(message):
+                actions.append("po-status-listing")
+        except Exception:
+            actions.append("po-status-listing")
     elif _has_po_context(message) and re.search(PENDING_WORDS, q):
-        actions.append("po-pending")
+        try:
+            from backend.po_operations import _looks_like_po_documentation_question
+
+            if not _looks_like_po_documentation_question(message):
+                actions.append("po-pending")
+        except Exception:
+            actions.append("po-pending")
     if re.search(r"\b(p\s*&\s*l|pnl|profit\s+and\s+loss)\b", q):
         actions.append("project-pnl")
     # For "quoted vs actual graph" keep action on project-pnl only.
@@ -307,6 +375,22 @@ def _heuristic_classify(message: str) -> dict[str, Any]:
     if not q:
         return {"intent": "question", "action_type": None, "confidence": 0.0, "needs_clarification": False, "clarification_question": None}
 
+    try:
+        from backend.timesheet_operations import (
+            _is_pto_user_wise_query,
+            _is_weekly_project_wise_query,
+            _is_weekly_user_wise_query,
+        )
+
+        if _is_pto_user_wise_query(message):
+            return {"intent": "action", "action_type": "timesheet-pto-user-wise", "confidence": HIGH, "needs_clarification": False, "clarification_question": None}
+        if _is_weekly_user_wise_query(message):
+            return {"intent": "action", "action_type": "timesheet-weekly-user-wise", "confidence": HIGH, "needs_clarification": False, "clarification_question": None}
+        if _is_weekly_project_wise_query(message):
+            return {"intent": "action", "action_type": "timesheet-weekly-project-wise", "confidence": HIGH, "needs_clarification": False, "clarification_question": None}
+    except Exception:
+        pass
+
     if re.search(COUNT_WORDS, q):
         return {"intent": "question", "action_type": None, "confidence": MEDIUM, "needs_clarification": False, "clarification_question": None}
     if re.search(HELP_WORDS, q):
@@ -347,12 +431,51 @@ def _heuristic_classify(message: str) -> dict[str, Any]:
             return bool(re.search(PO_WORDS, (msg or "").lower()))
 
     if _has_po_context(message) and re.search(PARTIAL_RECEIVED_WORDS, q):
+        try:
+            from backend.po_operations import _looks_like_po_documentation_question
+
+            if _looks_like_po_documentation_question(message):
+                return {
+                    "intent": "question",
+                    "action_type": None,
+                    "confidence": HIGH,
+                    "needs_clarification": False,
+                    "clarification_question": None,
+                }
+        except Exception:
+            pass
         return {"intent": "action", "action_type": "po-partial-received", "confidence": HIGH, "needs_clarification": False, "clarification_question": None}
 
     if _has_po_context(message) and re.search(PO_STATUS_LISTING_WORDS, q):
+        try:
+            from backend.po_operations import _looks_like_po_documentation_question
+
+            if _looks_like_po_documentation_question(message):
+                return {
+                    "intent": "question",
+                    "action_type": None,
+                    "confidence": HIGH,
+                    "needs_clarification": False,
+                    "clarification_question": None,
+                }
+        except Exception:
+            pass
         return {"intent": "action", "action_type": "po-status-listing", "confidence": HIGH, "needs_clarification": False, "clarification_question": None}
 
     if _has_po_context(message) and re.search(PENDING_WORDS, q):
+        try:
+            from backend.po_operations import _looks_like_po_documentation_question
+
+            if _looks_like_po_documentation_question(message):
+                return {
+                    "intent": "question",
+                    "action_type": None,
+                    "confidence": HIGH,
+                    "needs_clarification": False,
+                    "clarification_question": None,
+                }
+        except Exception:
+            pass
         return {"intent": "action", "action_type": "po-pending", "confidence": HIGH, "needs_clarification": False, "clarification_question": None}
 
     try:
@@ -406,6 +529,31 @@ def _heuristic_classify(message: str) -> dict[str, Any]:
     except Exception:
         pass
 
+    try:
+        from backend.project_list import (
+            _looks_like_material_transfer_documentation_question,
+            _looks_like_project_module_documentation_question,
+        )
+
+        if _looks_like_material_transfer_documentation_question(message or ""):
+            return {
+                "intent": "question",
+                "action_type": None,
+                "confidence": HIGH,
+                "needs_clarification": False,
+                "clarification_question": None,
+            }
+        if _looks_like_project_module_documentation_question(message or ""):
+            return {
+                "intent": "question",
+                "action_type": None,
+                "confidence": HIGH,
+                "needs_clarification": False,
+                "clarification_question": None,
+            }
+    except Exception:
+        pass
+
     if re.search(COPY_WORDS, q):
         return {"intent": "action", "action_type": "project-copy", "confidence": HIGH, "needs_clarification": False, "clarification_question": None}
 
@@ -431,6 +579,12 @@ def _shape_for_action(action_type: str) -> str:
         return "pnl_table"
     if action_type == "item-catalog-projects":
         return "item_catalog_table"
+    if action_type in (
+        "timesheet-pto-user-wise",
+        "timesheet-weekly-user-wise",
+        "timesheet-weekly-project-wise",
+    ):
+        return "timesheet_table"
     return "text"
 
 
@@ -469,7 +623,7 @@ def _heuristic_plan_chat_route(
     try:
         from backend.project_list import _looks_like_documentation_question
 
-        if _looks_like_documentation_question(q):
+        if _looks_like_documentation_question(q) and not str(action_type or "").startswith("timesheet-"):
             action_type = "rag"
     except Exception:
         pass
@@ -503,34 +657,58 @@ def _get_client():
     return _client
 
 
+def _prefer_heuristic_intent(heuristic: dict[str, Any]) -> bool:
+    """True when deterministic rules already resolve the ask with high confidence."""
+    intent = str(heuristic.get("intent") or "").strip().lower()
+    confidence = float(heuristic.get("confidence") or 0.0)
+    if confidence < HIGH or heuristic.get("needs_clarification"):
+        return False
+    if intent == "question":
+        return True
+    action_type = str(heuristic.get("action_type") or "").strip()
+    return intent == "action" and action_type in _ACTION_TYPES
+
+
 async def classify_user_intent(message: str) -> dict[str, Any]:
     settings = get_settings()
     q = (message or "").strip()
 
+    heuristic = _heuristic_classify(q)
     if not q:
-        return _heuristic_classify(q)
+        return heuristic
+
+    # Prefer rule-based classification for clear list/lookup/create patterns so the
+    # LLM cannot mark e.g. "active projects last 5 months" as unclear.
+    if _prefer_heuristic_intent(heuristic):
+        return heuristic
 
     if not (settings.openai_api_key or "").strip():
-        return _heuristic_classify(q)
+        return heuristic
 
     system_prompt = (
         "You are an intent classifier.\n"
         "Classify into: question, action, unclear.\n"
-        "If action, choose one of: project-create, project-copy, project-graph, project-list, project-lookup, po-pending, po-partial-received, po-status-listing, project-pnl, item-catalog-projects.\n"
+        "If action, choose one of: project-create, project-copy, project-graph, project-list, project-lookup, po-pending, po-partial-received, po-status-listing, project-pnl, item-catalog-projects, timesheet-pto-user-wise, timesheet-weekly-user-wise, timesheet-weekly-project-wise.\n"
         "Use item-catalog-projects when the user asks which projects use a BOM/catalog item (catalog number) or discount/disc price for that item.\n"
         "BOM how-to or setup (map project variables, BOM columns, spreadsheet mapping, extra fields in BOM) → question (documentation), never project-list.\n"
         "Bulk assign/link labor code, user, task, global settings, timesheet setup → question (documentation), never project-list.\n"
         "Cannot / not able / unable / error / not working in a module (e.g. select project in SO) → question (documentation), never project-list.\n"
         "Can/is/are policy or conceptual asks (e.g. can dummy items be reused across projects) → question (documentation), never project-list.\n"
         "Module workflow policy (e.g. can I create work order without selecting a project) → question (documentation), never project-list.\n"
+        "Project module how-to (copy/create/delete/modify project, search/export project list, assign user/labor/task, notes, P&L, 360 view) → question (documentation), never project-create/project-copy/project-list.\n"
+        "Transfer material / bulk material transfer between projects (MM) → question (documentation), never project-copy/project-create.\n"
+        "Show/list/display projects with status and/or date window (e.g. active projects last 5 months) → action project-list, never unclear.\n"
+        "Do not ask list-vs-details when the user already asked to show/list projects with filters.\n"
         "If message asks HOW or explanation → question.\n"
         "If message asks counts → question.\n"
         "If message asks cost comparison or PnL and needs data fetch → action project-pnl.\n"
         "Partially received orders/POs (with or without project/supplier filter) → action po-partial-received.\n"
         "Cancelled/active/complete/hold purchase orders (PO listing by status) → action po-status-listing.\n"
         "Pending orders/POs (with or without project/supplier/date filter) → action po-pending.\n"
+        "Who receives / notification / email / alert / overdue report for PO → question (documentation), never po-pending.\n"
+        "What is the complete flow from PO to GRN to MR / workflow explanation → question (documentation), never po-status-listing.\n"
         "If user clearly wants UI action → action.\n"
-        "If both possible → unclear.\n"
+        "Use unclear only when the message is genuinely ambiguous between unrelated actions (e.g. create vs copy) with no clear signal.\n"
         "Return ONLY JSON with keys: intent, action_type, confidence, needs_clarification, clarification_question.\n"
     )
 
@@ -560,15 +738,18 @@ async def classify_user_intent(message: str) -> dict[str, Any]:
             clarification_question = parsed.get("clarification_question")
 
             if intent not in ("question", "action", "unclear"):
-                return _heuristic_classify(q)
+                return heuristic
 
             if intent != "action":
                 action_type = None
 
             if intent == "unclear":
+                # Prefer deterministic project-list/lookup over LLM "unclear".
+                if _prefer_heuristic_intent(heuristic):
+                    return heuristic
                 needs_clarification = True
                 if not clarification_question:
-                    clarification_question = "Do you want information or should I perform an action?"   
+                    clarification_question = "Do you want information or should I perform an action?"
             else:
                 clarification_question = None
                 needs_clarification = False
@@ -584,7 +765,7 @@ async def classify_user_intent(message: str) -> dict[str, Any]:
         except Exception:
             logger.exception("OpenAI failed, retrying...")
 
-    return _heuristic_classify(q)
+    return heuristic
 
 
 async def plan_chat_route(
@@ -606,13 +787,16 @@ async def plan_chat_route(
         "mode, primary_action, action_candidates, response_shape, confidence.\n"
         "mode must be one of: chat, agent.\n"
         "primary_action must be one of: project-create, project-copy, project-graph, project-list, "
-        "project-lookup, po-pending, po-partial-received, po-status-listing, project-pnl, item-catalog-projects, rag.\n"
-        "response_shape must be one of: text, project_table, project_chart, po_table, pnl_table, item_catalog_table.\n"
+        "project-lookup, po-pending, po-partial-received, po-status-listing, project-pnl, item-catalog-projects, timesheet-pto-user-wise, timesheet-weekly-user-wise, timesheet-weekly-project-wise, rag.\n"
+        "response_shape must be one of: text, project_table, project_chart, po_table, pnl_table, item_catalog_table, timesheet_table.\n"
         "action_candidates must be an ordered list of action names to try (0 to 3 items).\n"
         "Rules:\n"
         "- BOM setup/how-to, mapping variables, BOM columns, bulk assign/link labor or user, global settings, timesheet setup, documentation explanations -> primary_action rag, response_shape text.\n"
         "- Cannot / not able / unable / error / not working in a module (e.g. select project in SO) -> primary_action rag, response_shape text.\n"
         "- Can/is/are policy or conceptual asks (e.g. can dummy items be reused across projects) -> primary_action rag, response_shape text.\n"
+        "- PTO used/taken/balance/remaining asks with user/year/date range -> timesheet-pto-user-wise.\n"
+        "- weekly user-wise timesheet report asks -> timesheet-weekly-user-wise.\n"
+        "- weekly project-wise timesheet report asks -> timesheet-weekly-project-wise.\n"
         "- 'how many/count' project status requests -> project-graph.\n"
         "- project/records/table/list/date-window -> project-list or project-lookup.\n"
         "- pending PO requests -> po-pending.\n"

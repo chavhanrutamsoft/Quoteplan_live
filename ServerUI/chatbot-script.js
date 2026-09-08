@@ -30,7 +30,7 @@ const responsibleAiModal = document.getElementById("responsibleAiModal")
 const responsibleAiCloseBtn = document.getElementById("responsibleAiCloseBtn")
 
 /** Max characters allowed for the question input (must match input maxlength). */
-const QUESTION_MAX_LENGTH = 100
+const QUESTION_MAX_LENGTH = 150
 
 let conversationCount = 0
 let unreadCount = 0
@@ -192,23 +192,143 @@ function getChatbotDisplayName() {
   return name
 }
 
+function getChatbotAssetUrl(filename) {
+  const base =
+    (typeof window.QUOTEPLAN_CHATBOT_ASSETS_BASE === "string" &&
+      window.QUOTEPLAN_CHATBOT_ASSETS_BASE.trim()) ||
+    (function () {
+      const origin = window.location.origin || ""
+      if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)) {
+        return origin + "/chatbot/assets/"
+      }
+      const pub =
+        (typeof window.QUOTEPLAN_CHATBOT_PUBLIC_URL === "string" && window.QUOTEPLAN_CHATBOT_PUBLIC_URL.trim()) ||
+        (window.CHATBOT_ENV && window.CHATBOT_ENV.chatbot_public_url) ||
+        origin ||
+        "https://quoteplan.ai"
+      return String(pub).replace(/\/$/, "") + "/chatbot/assets/"
+    })()
+  return base.replace(/\/?$/, "/") + filename
+}
+
+const EVA_MASCOT_URL = getChatbotAssetUrl("eva-mascot.svg?v=1")
+
+function createEvaMascotImg(className, width, height, src) {
+  const img = document.createElement("img")
+  img.src = src || EVA_MASCOT_URL
+  img.alt = ""
+  img.className = className || "eva-mascot-img"
+  if (width) img.width = width
+  if (height) img.height = height
+  img.setAttribute("aria-hidden", "true")
+  img.setAttribute("loading", "eager")
+  img.setAttribute("decoding", "async")
+  return img
+}
+
+const QUICK_PROMPTS = [
+  { icon: "P", label: "Project list", guideAction: "project-overview" },
+  { icon: "O", label: "Pending POs", guideAction: "po-overview" },
+  { icon: "+", label: "New project", choiceAction: "project" },
+  { icon: "T", label: "Timesheet", guideAction: "timesheet-overview" },
+]
+
 /** Greeting title and subtitle based on current username (e.g. "Hi Pramod! I'm Eva AI"). */
 function getGreetingLines() {
   const name = getChatbotDisplayName()
   const title = name ? "Hi " + name + "! I'm Eva AI" : "Hi! I'm Eva AI"
-  const subtitle = "What can I help you with today?"
+  const subtitle = "Pick a quick start below or type your question — I'm here to help."
   return { title, subtitle }
+}
+
+function removeQuickPrompts() {
+  if (!messagesContainer) return
+  const el = messagesContainer.querySelector(".quick-prompts")
+  if (el) el.remove()
+}
+
+function dismissGreetingAndQuickPrompts() {
+  if (!messagesContainer) return
+  const greeting = messagesContainer.querySelector(".message-greeting")
+  const prompts = messagesContainer.querySelector(".quick-prompts")
+  if (greeting) greeting.classList.add("animating")
+  if (prompts) prompts.classList.add("animating")
+  if (greeting || prompts) {
+    setTimeout(function () {
+      if (greeting) greeting.remove()
+      if (prompts) prompts.remove()
+    }, 380)
+  }
+}
+
+function renderQuickPrompts() {
+  if (!messagesContainer) return
+  removeQuickPrompts()
+  const div = document.createElement("div")
+  div.className = "quick-prompts"
+  for (let i = 0; i < QUICK_PROMPTS.length; i++) {
+    const p = QUICK_PROMPTS[i]
+    const btn = document.createElement("button")
+    btn.type = "button"
+    btn.className = "quick-prompt-btn"
+    if (p.guideAction) btn.setAttribute("data-guide-action", p.guideAction)
+    if (p.choiceAction) btn.setAttribute("data-choice-action", p.choiceAction)
+    if (p.text) btn.setAttribute("data-prompt-text", p.text)
+    btn.innerHTML =
+      '<span class="prompt-icon">' + escapeHtml(p.icon) + "</span>" +
+      '<span class="prompt-label">' + escapeHtml(p.label) + "</span>"
+    div.appendChild(btn)
+  }
+  messagesContainer.appendChild(div)
+}
+
+function handleQuickPromptClick(btn) {
+  if (!btn) return
+  const guideAction = btn.getAttribute("data-guide-action")
+  const choiceAction = btn.getAttribute("data-choice-action")
+  dismissGreetingAndQuickPrompts()
+  if (guideAction) {
+    showProjectTaskGuideFromMenu(guideAction)
+    return
+  }
+  if (choiceAction === "project") {
+    showProjectChoiceCardFromMenu()
+    return
+  }
+  const text = btn.getAttribute("data-prompt-text") || btn.textContent.trim()
+  if (!text || !questionInput || !chatForm) return
+  questionInput.value = text
+  chatForm.dispatchEvent(new Event("submit"))
+}
+
+function showEmptyChatState() {
+  if (!messagesContainer) return
+  let greeting = messagesContainer.querySelector(".message-greeting")
+  if (!greeting) {
+    greeting = document.createElement("div")
+    greeting.className = "message-greeting"
+    greeting.id = "greetingMessage"
+    messagesContainer.appendChild(greeting)
+  }
+  renderGreetingContent(greeting)
+  renderQuickPrompts()
 }
 
 function renderGreetingContent(greetingEl) {
   if (!greetingEl) return
   const lines = getGreetingLines()
-  greetingEl.innerHTML =
-    '<div class="greeting-icon" id="greetingGif">' +
-    '  <img src="https://www.bacancytechnology.com/blog/wp-content/uploads/2019/08/ezgif.com-optimize-5.gif" alt="Welcome" class="greeting-gif" />' +
-    "</div>" +
-    "<h2>" + lines.title + "</h2>" +
-    "<p>" + lines.subtitle + "</p>"
+  greetingEl.innerHTML = ""
+  const avatarWrap = document.createElement("div")
+  avatarWrap.className = "greeting-avatar"
+  avatarWrap.setAttribute("aria-hidden", "true")
+  avatarWrap.appendChild(createEvaMascotImg("eva-mascot-greeting", 88, 88, EVA_MASCOT_URL))
+  greetingEl.appendChild(avatarWrap)
+  const h2 = document.createElement("h2")
+  h2.textContent = lines.title
+  greetingEl.appendChild(h2)
+  const p = document.createElement("p")
+  p.textContent = lines.subtitle
+  greetingEl.appendChild(p)
 }
 
 /** Update the on-screen greeting message and header with current username. */
@@ -216,6 +336,14 @@ function updateGreetingWithUsername() {
   const name = getChatbotDisplayName()
   const greetingEl = document.getElementById("greetingMessage")
   if (greetingEl) renderGreetingContent(greetingEl)
+  if (
+    greetingEl &&
+    conversationCount === 0 &&
+    messagesContainer &&
+    !messagesContainer.querySelector(".quick-prompts")
+  ) {
+    renderQuickPrompts()
+  }
   const headerNameEl = document.getElementById("chatHeaderUserName")
   if (headerNameEl) headerNameEl.textContent = name ? name + " · " : ""
 }
@@ -490,11 +618,7 @@ function renderSessionItemsToDOM(items) {
       return x.role === "user"
     }).length
     if (items.length === 0) {
-      const greetingDiv = document.createElement("div")
-      greetingDiv.className = "message-greeting"
-      greetingDiv.id = "greetingMessage"
-      renderGreetingContent(greetingDiv)
-      messagesContainer.appendChild(greetingDiv)
+      showEmptyChatState()
     }
     return true
   } catch (_) {
@@ -784,15 +908,12 @@ function appendChatbotTableScrollHint(container) {
 }
 
 const CHATBOT_TABLE_EXPANDABLE_COLUMNS = new Set([
-  "Vendor Confirmation Data",
-])
-
-const CHATBOT_TABLE_ELLIPSIS_HOVER_COLUMNS = new Set([
   "Description",
   "Project Name",
   "Name",
   "Customer",
   "Supplier",
+  "Vendor Confirmation Data",
 ])
 
 const CHATBOT_TABLE_NOWRAP_COLUMNS = new Set([
@@ -803,7 +924,6 @@ const CHATBOT_TABLE_NOWRAP_COLUMNS = new Set([
   "Catalog No",
   "Catalog",
   "Quotation",
-  "Quotation No",
   "Quote",
   "PO Qty",
   "Pending Qty",
@@ -812,10 +932,6 @@ const CHATBOT_TABLE_NOWRAP_COLUMNS = new Set([
 ])
 
 const CHATBOT_TABLE_EXPAND_CHAR_LIMIT = 32
-
-function isChatbotTableEllipsisHoverColumn(colName) {
-  return CHATBOT_TABLE_ELLIPSIS_HOVER_COLUMNS.has(String(colName || "").trim())
-}
 
 function isChatbotTableExpandableColumn(colName) {
   return CHATBOT_TABLE_EXPANDABLE_COLUMNS.has(String(colName || "").trim())
@@ -868,26 +984,6 @@ function downloadChatbotCsv(filename, headers, rows) {
   setTimeout(function () {
     URL.revokeObjectURL(url)
   }, 1500)
-}
-
-function fillChatbotEllipsisHoverCell(cell, text) {
-  if (!cell) return
-  const str = text == null ? "" : String(text)
-  const trimmed = str.trim()
-  const display = trimmed || "-"
-  cell.replaceChildren()
-  cell.classList.remove(
-    "project-list-cell--expandable",
-    "project-list-cell--expanded",
-    "project-list-cell--nowrap",
-    "project-list-cell--report-full"
-  )
-  cell.classList.add("project-list-cell--po-ellipsis")
-  cell.textContent = display
-  cell.removeAttribute("title")
-  if (trimmed && trimmed !== "-") {
-    cell.title = trimmed
-  }
 }
 
 function fillChatbotTableCell(cell, text, colName, options) {
@@ -1044,11 +1140,6 @@ function appendChatbotTableHeaderCell(parent, col, options) {
 
 function fillChatbotReportCell(cell, value, colName, fullDisplayColumns) {
   if (!cell) return
-  const col = String(colName || "").trim()
-  if (isChatbotTableEllipsisHoverColumn(col)) {
-    fillChatbotEllipsisHoverCell(cell, value)
-    return
-  }
   const fullSet =
     fullDisplayColumns instanceof Set ? fullDisplayColumns : new Set(fullDisplayColumns || [])
   if (fullSet.has(colName)) {
@@ -1064,8 +1155,6 @@ window.ChatbotTableUi.createScrollHint = createChatbotTableScrollHint
 window.ChatbotTableUi.appendScrollHint = appendChatbotTableScrollHint
 window.ChatbotTableUi.isExpandableColumn = isChatbotTableExpandableColumn
 window.ChatbotTableUi.isNowrapColumn = isChatbotTableNowrapColumn
-window.ChatbotTableUi.isEllipsisHoverColumn = isChatbotTableEllipsisHoverColumn
-window.ChatbotTableUi.fillEllipsisHoverCell = fillChatbotEllipsisHoverCell
 window.ChatbotTableUi.fillCell = fillChatbotTableCell
 window.ChatbotTableUi.downloadCsv = downloadChatbotCsv
 window.ChatbotTableUi.buildFixedGridTemplate = buildChatbotFixedGridTemplate
@@ -1080,6 +1169,7 @@ window.ChatbotTableUi.fillReportCell = fillChatbotReportCell
 /** @param {boolean} on @param {boolean|undefined} writePref when true, persist choice for next open */
 function setChatFullscreen(on, writePref) {
   if (!chatWidget) return
+  hideChatMenuDropdown()
   ensureChatHistorySidebar()
   if (on) {
     chatWidget.classList.add("chat-widget-fullscreen")
@@ -1345,13 +1435,8 @@ function clearChat() {
   lastUserQuestion = ""
   lastBotAnswer = ""
   
-  // Restore greeting if it doesn't exist (use current username)
   if (!messagesContainer.querySelector(".message-greeting")) {
-    const greetingDiv = document.createElement("div")
-    greetingDiv.className = "message-greeting"
-    greetingDiv.id = "greetingMessage"
-    renderGreetingContent(greetingDiv)
-    messagesContainer.appendChild(greetingDiv)
+    showEmptyChatState()
   } else {
     updateGreetingWithUsername()
   }
@@ -1573,6 +1658,20 @@ function hideChatMenuDropdown() {
   document.removeEventListener("click", onGlobalClickCloseMenu)
 }
 
+function positionChatMenuDropdown() {
+  if (!chatMenuDropdownEl || !chatMenuBtn || !chatWidget) return
+  if (!chatWidget.classList.contains("chat-widget-fullscreen")) return
+  if (!chatMenuDropdownEl.classList.contains("chat-menu-dropdown--fullscreen")) return
+  const btnRect = chatMenuBtn.getBoundingClientRect()
+  const widgetRect = chatWidget.getBoundingClientRect()
+  const left = btnRect.left - widgetRect.left
+  const bottom = widgetRect.bottom - btnRect.top + 10
+  chatMenuDropdownEl.style.left = Math.max(16, left) + "px"
+  chatMenuDropdownEl.style.bottom = bottom + "px"
+  chatMenuDropdownEl.style.top = "auto"
+  chatMenuDropdownEl.style.right = "auto"
+}
+
 function onGlobalClickCloseMenu(e) {
   if (!chatMenuDropdownEl) return
   if (e.target === chatMenuBtn || (chatMenuBtn && chatMenuBtn.contains(e.target))) return
@@ -1671,10 +1770,89 @@ const PROJECT_MENU_ACTION_GUIDES = {
       { label: "P&L bar chart for one project", text: "Show P&L bar graph for project PR-2026-0042." },
     ],
   },
+  "project-overview": {
+    title: "Project Agent Actions",
+    intro:
+      "Ask me in plain English — with a status, date range, project number, customer, or due date — and I will fetch the live result from QuotePlan.",
+    successHint: "Copy or edit any example below, or pick a task for more sample prompts.",
+    capabilitySections: [
+      {
+        subtitle: "Create",
+        items: [
+          "Create project name: Plant Upgrade 2026, customer: Acme Corp",
+          "Copy project id: 190, new project name: Plant Upgrade Rev 2, customer: Acme Corp",
+        ],
+      },
+      {
+        subtitle: "Counts & graphs",
+        items: [
+          "How many quoted projects?",
+          "How many quoted projects for customer Acme Corp?",
+          "How many active projects between 2026-01-01 and 2026-03-31?",
+          "Show project graph for status active between 2026-01-01 to 2026-03-31",
+        ],
+      },
+      {
+        subtitle: "Lookup & lists",
+        items: [
+          "Show all project details for project no 4675",
+          "What is the name of project by quotation QUO-2026-0042?",
+          "Show projects due by 2026-06-30",
+          "Show project list for status active between 2026-01-01 to 2026-03-31",
+          "Show projects using catalog item CAT-10045",
+        ],
+      },
+      {
+        subtitle: "P&L",
+        items: [
+          "Show P&L for project PR-2026-0042",
+          "Show detailed P&L for project no 4675",
+        ],
+      },
+    ],
+    subGuides: [
+      {
+        heading: "Create",
+        items: [
+          { action: "project-create", label: "Create from scratch" },
+          { action: "project-copy", label: "Create by copying a project" },
+        ],
+      },
+      {
+        heading: "Counts & graphs",
+        items: [
+          { action: "project-count-quoted", label: "No. of quoted projects" },
+          { action: "project-count-quoted-customer", label: "Quoted projects by customer" },
+          { action: "project-count-active", label: "No. of active projects" },
+          { action: "project-graph", label: "Project graphs & charts" },
+        ],
+      },
+      {
+        heading: "Lookup & lists",
+        items: [
+          { action: "project-lookup", label: "All details of a project" },
+          { action: "project-lookup-name", label: "Project name by no / quotation" },
+          { action: "project-due-date", label: "Projects due by date" },
+          { action: "project-list", label: "Project list (status & dates)" },
+          { action: "item-catalog-projects", label: "Item used in which projects" },
+        ],
+      },
+      {
+        heading: "P&L",
+        items: [
+          { action: "project-pnl", label: "P&L — quoted vs actual" },
+          { action: "project-pnl-detail", label: "Detailed project P&L" },
+        ],
+      },
+    ],
+    clickableExamples: true,
+  },
   "project-list": {
-    title: "Project List (Status & Dates)",
-    successHint: "Returns a filterable table of project records.",
-    formatHint: "Combine status filter with an optional date range.",
+    title: "Project List",
+    intro:
+      "Please specify a status, customer, due date, or a date range so I can show the right project records.",
+    successHint: "Pick an example below or type your own question in the box.",
+    formatHint: "Combine a status filter with an optional date range.",
     prompts: [
       { label: "By date range only", text: "Show list of projects between 2026-01-01 and 2026-03-31." },
       { label: "By status and date range", text: "Show project list for status active and quotation between 2026-01-01 to 2026-03-31." },
@@ -1687,10 +1865,55 @@ const PROJECT_MENU_ACTION_GUIDES = {
     formatHint: "Format: Show projects using catalog item <catalog code>.",
     samplePrompt: "Show projects using catalog item CAT-10045.",
   },
+  "po-overview": {
+    title: "Purchase Order Agent Actions",
+    intro:
+      "Ask me in plain English — with a PO number, date range, project, or vendor — and I will fetch the live result from QuotePlan.",
+    successHint: "Copy or edit any example below, or pick a task for more sample prompts.",
+    capabilitySections: [
+      {
+        subtitle: "Pending PO list",
+        items: [
+          "Show pending POs between 2026-01-01 and 2026-03-31",
+          "Show pending POs for PO no PO-12345",
+          "Show pending POs for project no P-1001",
+          "Show pending POs for vendor Rexel",
+        ],
+      },
+      {
+        subtitle: "Partially received POs",
+        items: [
+          "Show partially received POs between 2026-01-01 and 2026-03-31",
+          "Show partially received POs for PO no PO-12345",
+          "Show partially received POs for project no 4642",
+        ],
+      },
+      {
+        subtitle: "Pending PO items",
+        items: [
+          "Show pending PO items between 2026-01-01 and 2026-03-31",
+          "What items are pending for PO no PO-12345?",
+          "Show pending PO items for vendor Rexel",
+        ],
+      },
+    ],
+    subGuides: [
+      {
+        heading: "Purchase orders",
+        items: [
+          { action: "po-pending-list", label: "Pending PO list" },
+          { action: "po-partial-received", label: "Partially received POs" },
+          { action: "po-pending-items", label: "Pending PO items" },
+        ],
+      },
+    ],
+    clickableExamples: true,
+  },
   "po-pending-list": {
-    title: "Purchase Orders — Pending PO list",
-    successHint:
-      "Lists purchase orders with pending items (active or partially received state). Filter by date range, PO number, project, or vendor.",
+    title: "Pending PO List",
+    intro:
+      "Please specify a PO number, date range, project, or vendor so I can show the right pending purchase orders.",
+    successHint: "Pick an example below or type your own question in the box.",
     prompts: [
       { label: "By date range", text: "Show pending POs between 2026-01-01 and 2026-03-31." },
       { label: "By PO number", text: "Show pending POs for PO no PO-12345." },
@@ -1721,7 +1944,7 @@ const PROJECT_MENU_ACTION_GUIDES = {
   "agent-capabilities": {
     title: "Agent Mode Capabilities",
     intro:
-      "In Agent Mode, Eva connects to QuotePlan to run real actions—not only answers from your documentation. Open the menu (☰) for task-specific prompts under Project and Purchase Orders.",
+      "In Agent Mode, Eva connects to QuotePlan to run real actions—not only answers from your documentation. Open the menu (☰) for task-specific prompts under Project, Purchase Orders, and Timesheet.",
     capabilitySections: [
       {
         subtitle: "Project",
@@ -1748,6 +1971,14 @@ const PROJECT_MENU_ACTION_GUIDES = {
         ],
       },
       {
+        subtitle: "Timesheet",
+        items: [
+          "PTO used, remaining, and balance for a named employee or all employees.",
+          "Weekly user-wise timesheet — filter by user, project, status, or date range.",
+          "Weekly project-wise timesheet — filter by project number/name, user, status, or date range.",
+        ],
+      },
+      {
         subtitle: "Tips",
         items: [
           "Use the ☰ menu to pick a task; each option shows example prompts you can copy.",
@@ -1757,7 +1988,101 @@ const PROJECT_MENU_ACTION_GUIDES = {
       },
     ],
     formatHint:
-      "Quick keywords: create, copy, how many, list, lookup, graph, chart, P&L, pending PO, partially received, catalog item, due date, customer.",
+      "Quick keywords: create, copy, how many, list, lookup, graph, chart, P&L, pending PO, partially received, catalog item, due date, customer, PTO, timesheet, weekly user wise, weekly project wise.",
+  },
+  "timesheet-overview": {
+    title: "Timesheet & PTO Agent Actions",
+    intro:
+      "Ask me in plain English — with an employee name, project number, status, or date range — and I will fetch the live result from QuotePlan.",
+    successHint: "Copy or edit any example below, or pick a report type for more sample prompts.",
+    capabilitySections: [
+      {
+        subtitle: "PTO",
+        items: [
+          "How much PTO has John Smith used this year",
+          "Show PTO report for John Smith from 2026-01-01 to 2026-12-31",
+          "Show PTO report this year",
+        ],
+      },
+      {
+        subtitle: "Weekly user-wise timesheet",
+        items: [
+          "Show weekly user wise timesheet for user John Smith from 2026-01-01 to 2026-01-31",
+          "Show approved weekly user wise timesheet from 2026-01-01 to 2026-01-31",
+          "Show weekly user wise timesheet for user John Smith this year",
+        ],
+      },
+      {
+        subtitle: "Weekly project-wise timesheet",
+        items: [
+          "Show weekly project wise timesheet for project no P-1001",
+          "Show weekly project wise timesheet for all projects from 2026-01-01 to 2026-12-31",
+          "Show weekly project wise timesheet for John Smith for project P-1001",
+        ],
+      },
+    ],
+    subGuides: [
+      {
+        heading: "PTO",
+        items: [
+          { action: "timesheet-pto-named", label: "PTO for a named employee" },
+          { action: "timesheet-pto-all", label: "PTO for all employees" },
+        ],
+      },
+      {
+        heading: "Weekly reports",
+        items: [
+          { action: "timesheet-weekly-user", label: "Weekly user-wise timesheet" },
+          { action: "timesheet-weekly-project", label: "Weekly project-wise timesheet" },
+        ],
+      },
+    ],
+    clickableExamples: true,
+  },
+  "timesheet-pto-named": {
+    title: "PTO — Named employee",
+    intro: "Tell me whose PTO you want and the year or date range to check.",
+    successHint: "Shows allowed, used, and remaining PTO for one employee.",
+    formatHint: "Replace <Employee Name> with the real QuotePlan full name.",
+    prompts: [
+      { label: "Used this year", text: "How much PTO has <Employee Name> used this year" },
+      { label: "Used, remaining, and balance", text: "How many PTOs are available for User <Employee Name> and how many used and how much Balance in 2026" },
+      { label: "Named employee date range", text: "Show PTO report for <Employee Name> from 2026-01-01 to 2026-12-31" },
+    ],
+  },
+  "timesheet-pto-all": {
+    title: "PTO — All employees",
+    intro: "Tell me the year or date range for the company-wide PTO report.",
+    successHint: "Company-wide PTO table when you do not name one person.",
+    prompts: [
+      { label: "This year", text: "Show PTO report this year" },
+      { label: "Date range", text: "Show PTO for all employees from 2026-01-01 to 2026-12-31" },
+    ],
+  },
+  "timesheet-weekly-user": {
+    title: "Weekly user-wise timesheet",
+    intro:
+      "Please specify an employee name, project number, status, or a date range.",
+    successHint: "Weekly hours grouped by user. Add at least one filter before running the report.",
+    formatHint: "Include the words weekly and user wise (or by user).",
+    prompts: [
+      { label: "By user this year", text: "Show weekly user wise timesheet for user <Employee Name> this year" },
+      { label: "By user and date range", text: "Show weekly timesheet by user <Employee Name> from 2026-01-01 to 2026-01-31" },
+      { label: "Approved rows", text: "Show approved weekly user wise timesheet from 2026-01-01 to 2026-01-31" },
+    ],
+  },
+  "timesheet-weekly-project": {
+    title: "Weekly project-wise timesheet",
+    intro:
+      "Please specify a project number or name, employee name, status, or a date range.",
+    successHint: "Weekly hours grouped by project. Add at least one filter before running the report.",
+    formatHint: "Include the words weekly and project wise.",
+    prompts: [
+      { label: "By project number", text: "Show weekly project wise timesheet for project no <Project Number>" },
+      { label: "All projects in a date range", text: "Show weekly project wise timesheet for all projects from 2026-01-01 to 2026-12-31" },
+      { label: "Approved status", text: "Show weekly project wise timesheet for all Approved Status" },
+      { label: "User on a project", text: "Show weekly project wise timesheet for <Employee Name> for project <Project Number>" },
+    ],
   },
 }
 
@@ -1821,6 +2146,27 @@ const CHAT_MENU_SECTIONS = [
       },
     ],
   },
+  {
+    id: "timesheet",
+    label: "Timesheet",
+    icon: "T",
+    groups: [
+      {
+        heading: "PTO",
+        items: [
+          { action: "timesheet-pto-named", label: "PTO for a named employee" },
+          { action: "timesheet-pto-all", label: "PTO for all employees" },
+        ],
+      },
+      {
+        heading: "Weekly reports",
+        items: [
+          { action: "timesheet-weekly-user", label: "Weekly user-wise timesheet" },
+          { action: "timesheet-weekly-project", label: "Weekly project-wise timesheet" },
+        ],
+      },
+    ],
+  },
 ]
 
 function appendMenuTaskGuidePrompts(section, guide) {
@@ -1841,9 +2187,16 @@ function appendMenuTaskGuidePrompts(section, guide) {
         rowLabel.textContent = row.label
         block.appendChild(rowLabel)
       }
-      const sample = document.createElement("pre")
+      const sample = document.createElement("button")
+      sample.type = "button"
       sample.className = "menu-task-guide-sample"
       sample.textContent = row.text
+      sample.addEventListener("click", function () {
+        if (!questionInput || !chatForm) return
+        questionInput.value = row.text
+        questionInput.focus()
+        chatForm.dispatchEvent(new Event("submit"))
+      })
       block.appendChild(sample)
       section.appendChild(block)
     }
@@ -1854,10 +2207,58 @@ function appendMenuTaskGuidePrompts(section, guide) {
   sampleLabel.className = "menu-task-guide-sample-label"
   sampleLabel.textContent = "Try this prompt"
   section.appendChild(sampleLabel)
-  const sample = document.createElement("pre")
+  const sample = document.createElement("button")
+  sample.type = "button"
   sample.className = "menu-task-guide-sample"
   sample.textContent = guide.samplePrompt
+  sample.addEventListener("click", function () {
+    if (!questionInput || !chatForm) return
+    questionInput.value = guide.samplePrompt
+    questionInput.focus()
+    chatForm.dispatchEvent(new Event("submit"))
+  })
   section.appendChild(sample)
+}
+
+function handleMenuGuideAction(action) {
+  if (!action) return
+  showProjectTaskGuideFromMenu(action)
+  if (action === "project-create") focusOrOpenProjectCtaFromMenu()
+  else if (action === "project-copy") focusOrOpenCopyProjectFormFromMenu()
+  else if (action === "project-graph") focusOrOpenProjectGraphFromMenu()
+}
+
+function appendMenuTaskGuideSubGuides(section, guide) {
+  const groups = Array.isArray(guide.subGuides) ? guide.subGuides : []
+  if (!groups.length) return
+  for (let i = 0; i < groups.length; i++) {
+    const group = groups[i]
+    const groupWrap = document.createElement("div")
+    groupWrap.className = "menu-task-guide-subguide-group"
+    if (group.heading) {
+      const heading = document.createElement("div")
+      heading.className = "menu-task-guide-subguide-heading"
+      heading.textContent = group.heading
+      groupWrap.appendChild(heading)
+    }
+    const actions = document.createElement("div")
+    actions.className = "menu-task-guide-subguide-actions"
+    const items = Array.isArray(group.items) ? group.items : []
+    for (let j = 0; j < items.length; j++) {
+      const item = items[j]
+      if (!item || !item.action) continue
+      const btn = document.createElement("button")
+      btn.type = "button"
+      btn.className = "menu-task-guide-subguide-btn"
+      btn.textContent = item.label || item.action
+      btn.addEventListener("click", function () {
+        handleMenuGuideAction(item.action)
+      })
+      actions.appendChild(btn)
+    }
+    groupWrap.appendChild(actions)
+    section.appendChild(groupWrap)
+  }
 }
 
 function buildChatMenuMobileHtml(sections) {
@@ -1872,18 +2273,24 @@ function buildChatMenuMobileHtml(sections) {
   }
   for (let s = 0; s < sections.length; s++) {
     const section = sections[s]
+    html +=
+      '<button type="button" class="chat-menu-mobile-module" data-menu-module="' +
+      section.id +
+      '" aria-expanded="false">' +
+      '<span class="chat-menu-mobile-module-icon">' +
+      (section.icon || "") +
+      "</span>" +
+      "<span>" +
+      section.label +
+      "</span>" +
+      '<span class="chat-menu-mobile-module-caret">›</span>' +
+      "</button>"
+    html += '<div class="chat-menu-mobile-module-body" data-menu-module-body="' + section.id + '">'
     const groups = section.groups || []
     for (let g = 0; g < groups.length; g++) {
       const group = groups[g]
       if (group.heading) {
-        html +=
-          '<div class="chat-menu-mobile-section">' +
-          section.label +
-          " — " +
-          group.heading +
-          "</div>"
-      } else if (g === 0) {
-        html += '<div class="chat-menu-mobile-section">' + section.label + "</div>"
+        html += '<div class="chat-menu-mobile-section">' + group.heading + "</div>"
       }
       const items = group.items || []
       for (let i = 0; i < items.length; i++) {
@@ -1896,6 +2303,7 @@ function buildChatMenuMobileHtml(sections) {
           "</button>"
       }
     }
+    html += "</div>"
   }
   html += "</div>"
   return html
@@ -1971,13 +2379,20 @@ function showProjectTaskGuideFromMenu(action) {
   title.textContent = guide.title
   section.appendChild(title)
 
+  if (guide.intro) {
+    const intro = document.createElement("p")
+    intro.className = "menu-task-guide-text menu-task-guide-intro"
+    intro.textContent = guide.intro
+    section.appendChild(intro)
+  }
+
   const capBlocks = guide.capabilitySections
   if (capBlocks && capBlocks.length) {
-    if (guide.intro) {
-      const intro = document.createElement("p")
-      intro.className = "menu-task-guide-text"
-      intro.textContent = guide.intro
-      section.appendChild(intro)
+    if (guide.clickableExamples) {
+      const sampleLabel = document.createElement("div")
+      sampleLabel.className = "menu-task-guide-sample-label"
+      sampleLabel.textContent = "You can say"
+      section.appendChild(sampleLabel)
     }
     for (let i = 0; i < capBlocks.length; i++) {
       const block = capBlocks[i]
@@ -1989,9 +2404,27 @@ function showProjectTaskGuideFromMenu(action) {
       ul.className = "menu-task-guide-list"
       const items = block.items || []
       for (let j = 0; j < items.length; j++) {
-        const li = document.createElement("li")
-        li.textContent = items[j]
-        ul.appendChild(li)
+        const itemText = String(items[j] || "").trim()
+        if (!itemText) continue
+        if (guide.clickableExamples) {
+          const li = document.createElement("li")
+          const btn = document.createElement("button")
+          btn.type = "button"
+          btn.className = "menu-task-guide-example-btn"
+          btn.textContent = itemText
+          btn.addEventListener("click", function () {
+            if (!questionInput || !chatForm) return
+            questionInput.value = itemText
+            questionInput.focus()
+            chatForm.dispatchEvent(new Event("submit"))
+          })
+          li.appendChild(btn)
+          ul.appendChild(li)
+        } else {
+          const li = document.createElement("li")
+          li.textContent = itemText
+          ul.appendChild(li)
+        }
       }
       section.appendChild(ul)
     }
@@ -2001,6 +2434,15 @@ function showProjectTaskGuideFromMenu(action) {
     info.textContent = guide.successHint
     section.appendChild(info)
   }
+
+  if (guide.subGuides && guide.subGuides.length) {
+    const taskLabel = document.createElement("div")
+    taskLabel.className = "menu-task-guide-sample-label menu-task-guide-sample-label--tasks"
+    taskLabel.textContent = "Or pick a task for more examples"
+    section.appendChild(taskLabel)
+  }
+
+  appendMenuTaskGuideSubGuides(section, guide)
 
   if (guide.formatHint) {
     const format = document.createElement("div")
@@ -2025,8 +2467,10 @@ function showProjectTaskGuideFromMenu(action) {
 function ensureChatMenuDropdown() {
   if (chatMenuDropdownEl) return chatMenuDropdownEl
   if (!chatWidget) return null
-  const menuHost = (chatMenuBtn && chatMenuBtn.parentElement) || chatWidget.querySelector(".chat-header")
-  if (!menuHost) return null
+  const isFullscreen = chatWidget.classList.contains("chat-widget-fullscreen")
+  const menuHost =
+    (chatMenuBtn && chatMenuBtn.parentElement) || chatWidget.querySelector(".chat-header")
+  if (!menuHost && !isFullscreen) return null
   const dropdown = document.createElement("div")
   dropdown.className = "chat-menu-dropdown"
   const widgetWidth = chatWidget && chatWidget.getBoundingClientRect
@@ -2038,7 +2482,11 @@ function ensureChatMenuDropdown() {
     window.matchMedia("(max-width: 820px)").matches
   // Use compact panel when either viewport is small OR widget itself is narrow.
   const isCompactMenu = viewportCompact || (widgetWidth > 0 && widgetWidth <= 620)
-  if (isCompactMenu) {
+  if (isFullscreen) {
+    dropdown.classList.add("chat-menu-dropdown--fullscreen")
+    dropdown.innerHTML = buildChatMenuDesktopHtml(CHAT_MENU_SECTIONS)
+    chatWidget.appendChild(dropdown)
+  } else if (isCompactMenu) {
     dropdown.classList.add("chat-menu-dropdown--mobile")
     dropdown.innerHTML = buildChatMenuMobileHtml(CHAT_MENU_SECTIONS)
     chatWidget.appendChild(dropdown)
@@ -2047,19 +2495,38 @@ function ensureChatMenuDropdown() {
     menuHost.appendChild(dropdown)
   }
   chatMenuDropdownEl = dropdown
+  dropdown.querySelectorAll("[data-menu-module]").forEach(function (btn) {
+    btn.addEventListener("click", function (e) {
+      e.preventDefault()
+      e.stopPropagation()
+      const moduleId = btn.getAttribute("data-menu-module")
+      const body = dropdown.querySelector('[data-menu-module-body="' + moduleId + '"]')
+      const willOpen = body && !body.classList.contains("is-open")
+      dropdown.querySelectorAll("[data-menu-module]").forEach(function (other) {
+        other.classList.remove("is-open")
+        other.setAttribute("aria-expanded", "false")
+      })
+      dropdown.querySelectorAll("[data-menu-module-body]").forEach(function (otherBody) {
+        otherBody.classList.remove("is-open")
+      })
+      if (willOpen && body) {
+        btn.classList.add("is-open")
+        btn.setAttribute("aria-expanded", "true")
+        body.classList.add("is-open")
+      }
+    })
+  })
   dropdown.querySelectorAll("[data-menu-action]").forEach(function (btn) {
     btn.addEventListener("click", function (e) {
       e.preventDefault()
       e.stopPropagation()
       const action = btn.getAttribute("data-menu-action")
       hideChatMenuDropdown()
-      showProjectTaskGuideFromMenu(action)
-      if (action === "project-create") focusOrOpenProjectCtaFromMenu()
-      else if (action === "project-copy") focusOrOpenCopyProjectFormFromMenu()
-      else if (action === "project-graph") focusOrOpenProjectGraphFromMenu()
+      handleMenuGuideAction(action)
     })
   })
   document.addEventListener("click", onGlobalClickCloseMenu)
+  positionChatMenuDropdown()
   return dropdown
 }
 
@@ -2131,6 +2598,7 @@ function showProjectChoiceCardFromMenu() {
 function removeExistingProjectForms() {
   if (!messagesContainer) return
   const selectors = [".project-form", ".project-copy-form", ".project-graphs-form"]
+  // PENDING (c2f40c0): add ".bom-configurator-form" to selectors above
   selectors.forEach(function (sel) {
     const nodes = messagesContainer.querySelectorAll(sel)
     nodes.forEach(function (node) {
@@ -2165,36 +2633,8 @@ function focusOrOpenProjectCtaFromMenu() {
   }
 }
 
-function isCopyProjectFeatureEnabled() {
-  return !(
-    window.ChatbotProject &&
-    typeof window.ChatbotProject.isCopyProjectEnabled === "function" &&
-    !window.ChatbotProject.isCopyProjectEnabled()
-  )
-}
-
-function getCopyProjectUnavailableMessage() {
-  if (
-    window.ChatbotProject &&
-    typeof window.ChatbotProject.getCopyProjectUnavailableMessage === "function"
-  ) {
-    return window.ChatbotProject.getCopyProjectUnavailableMessage()
-  }
-  return "Copy and Create Project is coming soon. Please use Create Project for now."
-}
-
-function showCopyProjectUnavailableMessage() {
-  if (!messagesContainer) return
-  addMessage(getCopyProjectUnavailableMessage(), false, false)
-  if (typeof scrollToBottom === "function") scrollToBottom()
-}
-
 function focusOrOpenCopyProjectFormFromMenu() {
   if (!messagesContainer) return
-  if (!isCopyProjectFeatureEnabled()) {
-    showCopyProjectUnavailableMessage()
-    return
-  }
   removeExistingProjectForms()
 
   const wrapper = document.createElement("div")
@@ -2273,6 +2713,7 @@ if (chatMenuBtn) {
       return
     }
     ensureChatMenuDropdown()
+    positionChatMenuDropdown()
   })
 }
 
@@ -2959,22 +3400,25 @@ function showLoadingIndicator() {
   const messageDiv = document.createElement("div")
   messageDiv.className = "message bot-message"
   messageDiv.id = "loading-indicator"
-
   const body = document.createElement("div")
   body.className = "message-body"
 
+  const bubble = document.createElement("div")
+  bubble.className = "message-content loading-bubble"
+
   const loadingDiv = document.createElement("div")
   loadingDiv.className = "chatbot-loading"
-  loadingDiv.innerHTML = '<div class="loading-dot"></div><div class="loading-dot"></div><div class="loading-dot"></div>'
-  body.appendChild(loadingDiv)
+  loadingDiv.innerHTML =
+    '<div class="loading-dot"></div><div class="loading-dot"></div><div class="loading-dot"></div>'
+  bubble.appendChild(loadingDiv)
 
   const loadingMessage = document.createElement("div")
   loadingMessage.className = "loading-message"
   loadingMessage.id = "loading-message"
-  loadingMessage.style.cssText = "font-size:11px;color:#666;margin-top:6px;"
   loadingMessage.textContent = "Understanding your question..."
-  body.appendChild(loadingMessage)
+  bubble.appendChild(loadingMessage)
 
+  body.appendChild(bubble)
   messageDiv.appendChild(body)
   if (messagesContainer) messagesContainer.appendChild(messageDiv)
   scrollToBottom()
@@ -3182,10 +3626,94 @@ function isProjectInfoLookupQuery(question) {
   return isQuestion && (asksIdentifier || asksByName)
 }
 
+function looksLikeLiveProjectCopyAction(question) {
+  const q = String(question || "").trim().toLowerCase()
+  if (!q) return false
+  if (/\b[a-z]{1,12}-\d{4,}-\d{3,}\b/.test(q)) return true
+  if (/\bcop(?:y|ied|ying)\b/.test(q) && /\bfrom\b/.test(q) && /\bprojects?\b/.test(q) && !/\bwhen\b/.test(q)) {
+    return true
+  }
+  return false
+}
+
+function isMaterialTransferDocumentationQuestion(question) {
+  const q = String(question || "").trim().toLowerCase()
+  if (!q) return false
+  if (/\b(show|shown|display|list|give\s+me|export|download)\b/.test(q) && !/\b(transfer|move|how|can|what|where)\b/.test(q)) {
+    return false
+  }
+  if (/\btransfer\s+material(?:s)?\b/.test(q)) return true
+  if (/\bmaterial(?:s)?\s+transfer\b/.test(q)) return true
+  if (/\bbulk\s+(?:material\s+)?transfer\b/.test(q)) return true
+  if (/\b(transfer|move)\b/.test(q) && /\b(material|materials|stock|inventory)\b/.test(q) && /\bprojects?\b/.test(q)) {
+    return true
+  }
+  return false
+}
+
+function isProjectDocumentationQuestion(question) {
+  const q = String(question || "").trim().toLowerCase()
+  if (!q) return false
+
+  // MM transfer material (incl. bulk / by destination PO) → RAG, not Copy & Create.
+  if (isMaterialTransferDocumentationQuestion(q)) return true
+
+  const hasProject =
+    /\bprojects?\b/.test(q) ||
+    q.includes("copy & create") ||
+    /\bproject\s+(?:p\s*&\s*l|360)\b/.test(q)
+  if (!hasProject) return false
+
+  // BOM item copy between projects → RAG, not Copy & Create agent form.
+  if (/\bcop(?:y|ied|ying)\b/.test(q) && /\bitems?\b/.test(q) && /\b(?:projects?|bom)\b/.test(q)) {
+    return true
+  }
+
+  if (/copy\s*&\s*create/.test(q)) return true
+
+  if (
+    /\bcop(?:y|ied|ying)\b/.test(q) &&
+    /\b(information|details|data|gets?\s+copied|not\s+copied|number|quotation|remain|retained|kept|preserved|setting|settings)\b/.test(q)
+  ) {
+    return true
+  }
+
+  if (/\bproject\s+number\b/.test(q) && /\bquotation\b/.test(q)) return true
+
+  // Copy-project policy/behavior questions — RAG, not Copy & Create agent form.
+  if (/\bcop(?:y|ied|ying)\b/.test(q) && /\bprojects?\b/.test(q) && !looksLikeLiveProjectCopyAction(q)) {
+    if (/^(?:does|do|is|are|will|would|should|can|could|what|which|why)\b/.test(q)) return true
+    if (/\b(when\s+i\s+cop(?:y|ied|ying)|carry[\s-]?over)\b/.test(q)) return true
+  }
+
+  const instructional =
+    /\b(how|how\s+to|how\s+do|how\s+can|how\s+should|where\s+(?:can|do|should|to)|what\s+(?:is|are|details|information|happens)|which\s+(?:details|fields)|can\s+i|explain|difference|affect|impact|view)\b/.test(
+      q,
+    )
+  const projectFeature =
+    /\b(quotation\s+to\s+active|status\s+(?:from|changes?\s+from|change)\s+quotation|advanced\s+search|export\s+(?:the\s+)?project\s+list|search\s+(?:for\s+)?(?:an?\s+)?existing\s+project|search\s+(?:for\s+)?(?:a\s+)?project\s+by|modify(?:ing)?\s+(?:an?\s+)?(?:existing\s+)?project|modifying\s+(?:a\s+)?project|change\s+(?:while\s+)?modifying\s+(?:a\s+)?project|delete\s+(?:a\s+)?project|assign\s+(?:users?|tasks?|labor)|(?:add|assign)\s+(?:or\s+assign\s+)?tasks?|(?:add\s+(?:a\s+)?)?(?:note|activity)|share\s+(?:a\s+)?project\s+note|project\s+p\s*&\s*l|material.{0,25}labor.{0,25}expense|po.{0,40}(?:pr|grn|mr)|(?:pr|grn|mr).{0,40}activit)\b/.test(
+      q,
+    )
+  if (instructional && projectFeature) return true
+
+  if (/\bdifference\b/.test(q) && /\b(?:current|quoted|budget|actual)\s+value/.test(q)) return true
+
+  if (
+    /\b(?:affect|impact|changing|change)\b/.test(q) &&
+    /\bbom\b/.test(q) &&
+    (/\bproject\s+p\s*&\s*l\b/.test(q) || /\bp\s*&\s*l\b/.test(q))
+  ) {
+    return true
+  }
+
+  return false
+}
+
 function detectAgentUiIntent(question) {
   const q = String(question || "").trim().toLowerCase()
   if (!q) return null
   if (isProjectInfoLookupQuery(q)) return null
+  if (isProjectDocumentationQuestion(q)) return null
   const isPnlLikeQuery =
     /\b(p\s*&\s*l|pnl|profit\s+and\s+loss)\b/.test(q) ||
     (
@@ -3239,6 +3767,21 @@ async function detectAgentUiIntentSmart(question) {
   // separate "question" (counts/info) vs "action" (open forms/workflows).
   const q = String(question || "")
   const qLower = q.toLowerCase()
+
+  // Method pick after a multi-method help answer → stay on /api/chat (RAG follow-up).
+  const prevBot = String(lastBotAnswer || "").toLowerCase()
+  const looksLikeMethodPick =
+    /^(?:method|option)\s*[1-9]\b/.test(qLower) ||
+    /^(?:the\s+)?(?:first|second|third|fourth|fifth)(?:\s+(?:one|method|option))?$/.test(qLower) ||
+    /^[1-9]\s*[\.)]?\s*$/.test(qLower)
+  const prevAskedMethod =
+    prevBot.includes("which method") ||
+    (prevBot.includes("method 1") && prevBot.includes("method 2")) ||
+    prevBot.includes("reply with the method")
+  if (looksLikeMethodPick && prevAskedMethod) {
+    return { action: null, clarification: null }
+  }
+
   const isPnlLikeQuery =
     /\b(p\s*&\s*l|pnl|profit\s+and\s+loss)\b/.test(qLower) ||
     (
@@ -3263,6 +3806,14 @@ async function detectAgentUiIntentSmart(question) {
     /\b(last|this|next|between|from|to|month|months|week|weeks|year|years|quarter|q[1-4]|today|yesterday)\b/.test(qLower)
 
   if (isProjectInfoLookupQuery(qLower)) {
+    return { action: null, clarification: null }
+  }
+
+  if (isMaterialTransferDocumentationQuestion(qLower)) {
+    return { action: null, clarification: null }
+  }
+
+  if (isProjectDocumentationQuestion(qLower)) {
     return { action: null, clarification: null }
   }
 
@@ -3397,18 +3948,8 @@ async function sendMessage(event) {
 
   lastQuestion = question
 
-  // Animate greeting GIF to corner on first message
   if (conversationCount === 0) {
-    const greeting = messagesContainer.querySelector(".message-greeting")
-    if (greeting) {
-      greeting.classList.add("animating")
-      // Remove greeting after animation completes
-      setTimeout(() => {
-        const prompts = messagesContainer.querySelector(".quick-prompts")
-        if (greeting) greeting.remove()
-        if (prompts) prompts.remove()
-      }, 800)
-    }
+    dismissGreetingAndQuickPrompts()
   }
 
   addMessage(question, true)
@@ -3441,9 +3982,10 @@ async function sendMessage(event) {
     return
   }
   if (intentAction === "project-copy") {
-    showCopyProjectUnavailableMessage()
+    addMessage("Please fill the Copy and Create Project form. I will process it for you.", false, false)
+    focusOrOpenCopyProjectFormFromMenu()
     lastUserQuestion = question
-    lastBotAnswer = getCopyProjectUnavailableMessage()
+    lastBotAnswer = "Opened Copy and Create Project form."
     isAnswerInProgress = false
     questionInput.disabled = false
     setSendButtonCancelMode(false)
@@ -3715,7 +4257,6 @@ async function addStructuredResponse(data) {
   const typingEnabled = shouldAnimateTyping(data)
   const messageDiv = document.createElement("div")
   messageDiv.className = "message bot-message"
-
   const body = document.createElement("div")
   body.className = "message-body"
 
@@ -3963,6 +4504,9 @@ async function addStructuredResponse(data) {
         if (questionInput) {
           questionInput.value = q
           updateQuestionCharCount()
+          // Validated follow-ups are standalone doc questions — prior turn context causes false refusals.
+          lastUserQuestion = ""
+          lastBotAnswer = ""
           chatForm.dispatchEvent(new Event("submit"))
         }
       }
@@ -4069,6 +4613,45 @@ async function addStructuredResponse(data) {
       typeof window.ChatbotItemCatalog.renderItemCatalogTable === "function"
     ) {
       window.ChatbotItemCatalog.renderItemCatalogTable(target, itemCatalogPayload)
+    }
+
+    const timesheetList =
+      data.timesheet_list && typeof data.timesheet_list === "object"
+        ? data.timesheet_list
+        : null
+    const timesheetRows = timesheetList
+      ? (Array.isArray(timesheetList.rows_all) ? timesheetList.rows_all
+        : Array.isArray(timesheetList.rows) ? timesheetList.rows
+        : null)
+      : null
+    function renderTimesheetIfPossible() {
+      if (
+        timesheetList &&
+        Array.isArray(timesheetRows) &&
+        window.ChatbotTimesheet &&
+        typeof window.ChatbotTimesheet.renderTimesheetTable === "function"
+      ) {
+        window.ChatbotTimesheet.renderTimesheetTable(target, timesheetList)
+        return true
+      }
+      return false
+    }
+    if (timesheetList && Array.isArray(timesheetRows) && !renderTimesheetIfPossible()) {
+      var tsBase =
+        (typeof window.QUOTEPLAN_CHATBOT_PUBLIC_URL === "string" && window.QUOTEPLAN_CHATBOT_PUBLIC_URL.trim()) ||
+        (window.CHATBOT_ENV && window.CHATBOT_ENV.chatbot_public_url) ||
+        (window.location && window.location.origin) ||
+        "https://quoteplan.ai"
+      var tsSrc = String(tsBase).replace(/\/$/, "") + "/chatbot-timesheet.js?v=2"
+      var existing = document.querySelector('script[src*="chatbot-timesheet.js"]')
+      if (!existing) {
+        var tsScript = document.createElement("script")
+        tsScript.src = tsSrc
+        tsScript.onload = function () { renderTimesheetIfPossible() }
+        document.head.appendChild(tsScript)
+      } else if (!window.ChatbotTimesheet) {
+        existing.addEventListener("load", function () { renderTimesheetIfPossible() })
+      }
     }
 
     // Optional project list table (date filtered records)
@@ -4218,6 +4801,13 @@ if (chatForm) {
     e.preventDefault()
     e.stopPropagation()
     sendMessage(e)
+  })
+}
+if (messagesContainer) {
+  messagesContainer.addEventListener("click", function (e) {
+    const btn = e.target.closest(".quick-prompt-btn")
+    if (!btn) return
+    handleQuickPromptClick(btn)
   })
 }
 var questionInputEl = document.getElementById("questionInput")

@@ -229,6 +229,26 @@ def _normalize_catalog_list_part(part: str) -> str:
     return part
 
 
+# BOM UI type labels / feature phrases — not real catalog item codes.
+_BOM_FEATURE_TYPE_TOKEN_RE = re.compile(
+    r"^(?:spreadsheet|folder|tree|classic|legacy|excel)(?:[\s_-]?type)?$",
+    re.IGNORECASE,
+)
+
+
+def _is_bom_feature_type_token(tok: str) -> bool:
+    """True for phrases like Spreadsheet-type / Folder-type (not catalog numbers)."""
+    t = re.sub(r"[\s_]+", "-", (tok or "").strip()).strip("-")
+    if not t:
+        return False
+    if _BOM_FEATURE_TYPE_TOKEN_RE.fullmatch(t):
+        return True
+    # Hyphenated letter-only tokens with no digits are almost never catalog codes.
+    if "-" in t and t.replace("-", "").isalpha() and not re.search(r"\d", t):
+        return True
+    return False
+
+
 def _hyphenated_catalog_candidates(message: str) -> list[str]:
     text = message or ""
     # Hyphen/slash-separated catalog tokens (not project-no pattern).
@@ -238,6 +258,11 @@ def _hyphenated_catalog_candidates(message: str) -> list[str]:
         if not tok or _PROJECT_NUMBER_LIKE_RE.fullmatch(tok):
             continue
         if _ISO_DATE_LIKE_RE.match(tok):
+            continue
+        if _is_bom_feature_type_token(tok):
+            continue
+        # Real catalog codes almost always include a digit (reject Spreadsheet-type).
+        if not re.search(r"\d", tok):
             continue
         if tok not in candidates:
             candidates.append(tok)
@@ -577,6 +602,19 @@ def _looks_like_item_catalog_usage_query(message: str) -> bool:
     # Documentation/video asks like "Replace As-Sold BOM with Current BOM"
     # contain BOM terms but do not refer to a real catalog/item code.
     if re.search(r"\breplace\b", low) and re.search(r"\b(as[\s-]*sold|current)\b", low) and re.search(r"\bbom\b", low):
+        return False
+    # How-to / where-to enter notes/columns in Spreadsheet BOM for MM → RAG docs, not catalog API.
+    try:
+        from backend.project_list import _looks_like_documentation_question
+
+        if _looks_like_documentation_question(message):
+            return False
+    except Exception:
+        pass
+    if re.search(r"\b(notes?|comments?)\b", low) and re.search(
+        r"\b(bom|mm|material\s+management|spreadsheet|column)\b",
+        low,
+    ):
         return False
     cats = parse_catalog_nos_from_message(message)
     if not cats:

@@ -1,21 +1,15 @@
 <?php
-$quoteplan_username = isset($quoteplan_chatbot_username) ? (string) $quoteplan_chatbot_username : (isset($username) ? (string) $username : '');
-$quoteplan_user_fullname = isset($quoteplan_chatbot_user_fullname) ? (string) $quoteplan_chatbot_user_fullname : (isset($full_name) ? (string) $full_name : '');
-$quoteplan_domain   = isset($quoteplan_chatbot_domain)  ? (string) $quoteplan_chatbot_domain  : (isset($instance_name) ? (string) $instance_name : (isset($_SERVER['HTTP_HOST']) ? (string) $_SERVER['HTTP_HOST'] : 'quoteplan.ai'));
-$quoteplan_api_key  = isset($quoteplan_chatbot_api_key) ? (string) $api_key : (isset($api_key) ? (string) $api_key : '');
-$quoteplan_username = trim($quoteplan_username,"'");
-$quoteplan_user_fullname = trim($quoteplan_user_fullname);
-$quoteplan_api_key  = trim($quoteplan_api_key);
-$quoteplan_domain   = trim($quoteplan_domain) ?: 'quoteplan.ai';
-
+$quoteplan_username = trim(isset($quoteplan_chatbot_username) ? (string) $quoteplan_chatbot_username : (isset($username) ? (string) $username : ''), "'");
+$quoteplan_user_fullname = trim(isset($quoteplan_chatbot_user_fullname) ? (string) $quoteplan_chatbot_user_fullname : (isset($full_name) ? (string) $full_name : ''));
+$quoteplan_domain   = trim(isset($quoteplan_chatbot_domain) ? (string) $quoteplan_chatbot_domain : (isset($instance_name) ? (string) $instance_name : (isset($_SERVER['HTTP_HOST']) ? (string) $_SERVER['HTTP_HOST'] : ''))) ?: 'quoteplan.ai';
+$quoteplan_api_key  = trim(isset($quoteplan_chatbot_api_key) ? (string) $quoteplan_chatbot_api_key : (isset($api_key) ? (string) $api_key : ''));
 ?>
-<!-- chatbot embed: widget fragment only (loaded inside combined_view.php) -->
-<link rel="stylesheet" href="<?php echo base_url(); ?>Chatbot/chatbot-style.css?v=12">
+<link rel="stylesheet" href="<?php echo rtrim(base_url(), '/'); ?>/Chatbot/chatbot-style.css?v=30">
 
 <input type="hidden" id="username_chatbot" name="username" value="<?php echo htmlspecialchars($quoteplan_username, ENT_QUOTES, 'UTF-8'); ?>">
 <input type="hidden" id="fullname_chatbot" name="fullname" value="<?php echo htmlspecialchars($quoteplan_user_fullname, ENT_QUOTES, 'UTF-8'); ?>">
 <input type="hidden" id="domain_chatbot" name="domain" value="<?php echo htmlspecialchars($quoteplan_domain, ENT_QUOTES, 'UTF-8'); ?>">
-<input type="hidden" id="api_key_chatbot" name="api_key" value="<?php echo htmlspecialchars(isset($api_key) ? $api_key : $quoteplan_api_key, ENT_QUOTES, 'UTF-8'); ?>">
+<input type="hidden" id="api_key_chatbot" name="api_key" value="<?php echo htmlspecialchars($quoteplan_api_key, ENT_QUOTES, 'UTF-8'); ?>">
 
 <button id="chatToggleBtn" class="chat-toggle-btn" aria-label="Open chatbot" title="Open AI Assistant">
     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -66,33 +60,27 @@ $quoteplan_domain   = trim($quoteplan_domain) ?: 'quoteplan.ai';
 
     <div class="chat-messages-wrapper">
         <div class="messages" id="messagesContainer">
-            <div class="message-greeting" id="greetingMessage">
-                <div class="greeting-icon" id="greetingGif">
-                    <img src="https://www.bacancytechnology.com/blog/wp-content/uploads/2019/08/ezgif.com-optimize-5.gif" alt="Welcome" class="greeting-gif" />
-                </div>
-                <h2><?php echo $quoteplan_user_fullname !== '' ? 'Hi ' . htmlspecialchars($quoteplan_user_fullname, ENT_QUOTES, 'UTF-8') . '! I\'m Eva AI' : 'Hi! I\'m Eva AI'; ?></h2>     
-                <p>What can I help you with today?</p>
-            </div>
+            <div class="message-greeting" id="greetingMessage"></div>
         </div>
     </div>
 
     <div class="chat-input-area">
         <form id="chatForm" action="javascript:void(0)" method="get">
             <div class="input-wrapper">
-                <div class="input-with-count">
-                    <button type="button" id="chatMenuBtn" class="header-btn chat-menu-btn" aria-label="Chat menu" title="Menu">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                            <path d="M4 7h16v2H4V7zm0 4h16v2H4v-2zm0 4h16v2H4v-2z" fill="currentColor"/>
-                        </svg>
-                    </button>
-                    <input type="text" id="questionInput"
-                           placeholder="Ask me anything..."
-                           autocomplete="off"
-                           maxlength="100"
-                           aria-label="Message input">
-                    <span class="char-count" id="charCount" aria-live="polite">0/100</span>
-                </div>
-                <div class="send-actions">
+                <button type="button" id="chatMenuBtn" class="chat-menu-btn-standalone" aria-label="Chat menu" title="Agent actions">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M4 7h16v2H4V7zm0 4h16v2H4v-2zm0 4h16v2H4v-2z" fill="currentColor"/>
+                    </svg>
+                </button>
+                <div class="input-field-group">
+                    <div class="input-with-count">
+                        <input type="text" id="questionInput"
+                               placeholder="Ask me anything..."
+                               autocomplete="off"
+                               maxlength="150"
+                               aria-label="Message input">
+                        <span class="char-count" id="charCount" aria-live="polite">0/150</span>
+                    </div>
                     <button type="submit" id="sendBtn" class="send-btn" aria-label="Send message" title="Send message">
                         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
                             <path d="M16.6915026,12.4744748 L3.50612381,13.2599618 C3.19218622,13.2599618 3.03521743,13.4170592 3.03521743,13.5741566 L1.15159189,20.0151496 C0.8376543,20.8006365 0.99,21.89 1.77946707,22.52 C2.41,22.99 3.50612381,23.1 4.13399899,22.8429026 L21.714504,14.0454487 C22.6563168,13.5741566 23.1272231,12.6315722 22.9702544,11.6889879 L4.13399899,1.16346272 C3.34915502,0.9 2.40734225,1.00636533 1.77946707,1.4776575 C0.994623095,2.10604706 0.837654326,3.0486314 1.15159189,3.99021575 L3.03521743,10.4311088 C3.03521743,10.5882061 3.19218622,10.7453035 3.50612381,10.7453035 L16.6915026,11.5307904 C16.6915026,11.5307904 17.1624089,11.5307904 17.1624089,12.0020826 C17.1624089,12.4744748 16.6915026,12.4744748 16.6915026,12.4744748 Z" fill="currentColor"/>
@@ -108,44 +96,6 @@ $quoteplan_domain   = trim($quoteplan_domain) ?: 'quoteplan.ai';
         <div class="chat-footer-responsible-ai">
             <span class="greeting-responsible-label">Responsible AI:</span>
             <button type="button" class="responsible-ai-trigger-btn" data-responsible-ai-trigger="true">how Quoteplan uses AI?</button>
-        </div>
-    </div>
-
-    <div id="feedbackScreen" class="feedback-screen" aria-live="polite" hidden>
-        <div class="feedback-screen-content">
-            <p class="feedback-screen-message">Before you go, please take a moment to provide me feedback.</p>
-            <div class="feedback-stars" id="feedbackStars" role="group" aria-label="Rate your experience">
-                <button type="button" class="feedback-star" data-star="1" aria-label="1 star"><span class="star-icon">★</span></button>
-                <button type="button" class="feedback-star" data-star="2" aria-label="2 stars"><span class="star-icon">★</span></button>
-                <button type="button" class="feedback-star" data-star="3" aria-label="3 stars"><span class="star-icon">★</span></button>
-                <button type="button" class="feedback-star" data-star="4" aria-label="4 stars"><span class="star-icon">★</span></button>
-                <button type="button" class="feedback-star" data-star="5" aria-label="5 stars"><span class="star-icon">★</span></button>
-            </div>
-            <p class="feedback-rating-text" id="feedbackRatingText" aria-live="polite">Tap to rate</p>
-            <div class="feedback-screen-actions">
-                <button type="button" id="feedbackSubmitBtn" class="feedback-submit-btn" disabled>Submit & Close</button>
-                <button type="button" id="feedbackSkipBtn" class="feedback-skip-btn">Skip</button>
-            </div>
-        </div>
-    </div>
-
-    <div id="closeChatModal" class="close-chat-modal">
-        <div class="close-chat-modal-content" style="margin-top: 140px;margin-left: 32px;">
-            <div class="close-chat-modal-header">
-                <h3>Close Chat</h3>
-            </div>
-            <div class="close-chat-modal-body">
-                <p>What would you like to do?</p>
-            </div>
-            <div class="close-chat-modal-actions">
-                <button id="clearAndCloseBtn" class="close-chat-btn clear-btn">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                        <path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z" fill="currentColor"/>
-                    </svg>
-                    Clear Chat & Close
-                </button>
-            </div>
-            <button id="cancelCloseBtn" class="close-chat-cancel-btn">Cancel</button>
         </div>
     </div>
 
@@ -180,27 +130,37 @@ $quoteplan_domain   = trim($quoteplan_domain) ?: 'quoteplan.ai';
 </div>
 
 <script>
-(function(){
-  var origin = window.location.origin || '';
+(function () {
   window.QUOTEPLAN_CHATBOT_API_URL = "https://quoteplan.ai/api/chat";
   window.QUOTEPLAN_CHATBOT_INTENT_URL = "https://quoteplan.ai/api/intent";
   window.QUOTEPLAN_CHATBOT_HEALTH_URL = "https://quoteplan.ai/api/health";
-  window.QUOTEPLAN_CHATBOT_FEEDBACK_URL = "https://quoteplan.ai/api/feedback";
+  window.QUOTEPLAN_CHATBOT_ASSETS_BASE = "https://quoteplan.net/Chatbot/assets/";
+  window.QUOTEPLAN_CHATBOT_PUBLIC_URL = "https://quoteplan.net/Chatbot";
+  window.QUOTEPLAN_CHATBOT_LIVE_QA_URL = "https://quoteplan.net/Chatbot/live-qa-track.php";
   var d = document.getElementById("domain_chatbot");
-  var u = document.getElementById("username_chatbot");  
-  var f = document.getElementById("fullname_chatbot");  
+  var u = document.getElementById("username_chatbot");
+  var f = document.getElementById("fullname_chatbot");
   var a = document.getElementById("api_key_chatbot");
   if (u && u.value) window.QUOTEPLAN_USERNAME_CHATBOT = u.value;
   if (f && f.value) window.QUOTEPLAN_USER_FULLNAME_CHATBOT = f.value;
   if (d && d.value) window.QUOTEPLAN_DOMAIN_CHATBOT = d.value;
   if (a && a.value) window.QUOTEPLAN_API_KEY_CHATBOT = a.value;
-  // Keep domain as real instance value from server; avoid hostname/dummy fallback.
-  if (d) d.value = d.value || "";
 })();
 </script>
-<script src="<?php echo base_url(); ?>Chatbot/chatbot-script.js?v=11"></script>
-<script src="<?php echo base_url(); ?>Chatbot/chatbot-po.js?v=1"></script>
-<script src="<?php echo base_url(); ?>Chatbot/chatbot-project.js?v=5"></script>
-<script src="<?php echo base_url(); ?>Chatbot/chatbot-item-catalog.js?v=2"></script>
-</body>
-</html>
+<script src="<?php echo rtrim(base_url(), '/'); ?>/Chatbot/chatbot-script.js?v=26"></script>
+<script>
+(function () {
+  var base = "<?php echo rtrim(base_url(), '/'); ?>/Chatbot";
+  function loadOptional(src) {
+    var s = document.createElement("script");
+    s.src = src;
+    s.async = true;
+    s.onerror = function () {};
+    document.head.appendChild(s);
+  }
+  loadOptional(base + "/chatbot-po.js?v=2");
+  loadOptional(base + "/chatbot-project.js?v=8");
+  loadOptional(base + "/chatbot-item-catalog.js?v=3");
+  loadOptional(base + "/chatbot-timesheet.js?v=2");
+})();
+</script>

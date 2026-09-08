@@ -18,6 +18,7 @@ from urllib.parse import urlencode
 from fastapi import HTTPException
 from pydantic import BaseModel, Field
 
+from backend.config import get_quoteplan_hosts
 from backend.create_project import (
     API_KEY,
     Username,
@@ -40,8 +41,8 @@ logger = logging.getLogger(__name__)
 # QuotePlan P&L API example (user-provided):
 #   https://quoteplan.net/{{instance}}/qp_api/project/project_pnl
 #
-# Other QuotePlan calls in this repo use quoteplan.net; to be resilient we try:
-#   - quoteplan.net first
+# Other QuotePlan calls in this repo use quoteplan.ai; to be resilient we try:
+#   - quoteplan.ai first
 #   - then quoteplan.net as fallback
 _QP_PNL_ENDPOINT = "/project/project_pnl"
 
@@ -81,6 +82,12 @@ def _is_auth_error(e: HTTPException) -> bool:
     )
 
 
+_PNL_SEARCH_HINT = (
+    "Project P&L can be searched using **project ID**, **project number**, **quotation number**, "
+    "**from date**, **to date**, and **status**. Searching by project name or customer name is not supported."
+)
+
+
 class ProjectPnlRequest(BaseModel):
     """Input for the QuotePlan project_pnl client."""
 
@@ -90,8 +97,6 @@ class ProjectPnlRequest(BaseModel):
     status: str | None = None
     date_from: str | None = Field(default=None, alias="from")
     date_to: str | None = Field(default=None, alias="to")
-    project_name: str | None = None
-    customer_name: str | None = None
 
     # Chatbot auth context (forwarded from backend/main.py later)
     domain_chatbot: str | None = None
@@ -257,22 +262,41 @@ def _pnl_not_found_answer(
     }
 
 
+def _pnl_name_search_not_supported_answer() -> dict[str, Any]:
+    return {"answer": _PNL_SEARCH_HINT}
+
+
+def _looks_like_name_based_pnl_search(message: str) -> bool:
+    q = message or ""
+    phrase = _extract_project_no_label_phrase(q)
+    if phrase and _classify_project_lookup_phrase(phrase)[0] == "project_name":
+        return True
+    if _extract_customer_name(q):
+        return True
+    if _extract_project_name(q):
+        return True
+    if re.search(r"\b(?:by\s+name|search\s+by\s+name|using\s+(?:the\s+)?name)\b", q, flags=re.IGNORECASE):
+        return True
+    if re.search(r"\bfor\s+customer\b", q, flags=re.IGNORECASE):
+        return True
+    return False
+
+
 def _pnl_error_to_user_answer(
     e: HTTPException,
     *,
     quotation_no: str | None,
     ref_token: str | None,
-    project_name: str | None,
 ) -> dict[str, Any] | str:
     """Map QuotePlan/HTTP failures to chat-friendly text (never generic invalid-response for lookups)."""
     if e.status_code == 403:
         return PERMISSION_DENIED_PNL
     if _is_no_records_error(e):
-        ident = (quotation_no or ref_token or project_name or "").strip()
+        ident = (quotation_no or ref_token or "").strip()
         return _pnl_not_found_answer(ident, is_quotation=bool(quotation_no))
 
     detail = _http_exception_detail_text(e)
-    ident = (quotation_no or ref_token or project_name or "").strip()
+    ident = (quotation_no or ref_token or "").strip()
     has_lookup = bool(ident)
 
     if _is_auth_error(e):
@@ -335,10 +359,80 @@ def _extract_project_details(qp_resp: dict[str, Any]) -> list[dict[str, Any]]:
     return [d for d in details if isinstance(d, dict)]
 
 
+_PROJECT_LOOKUP_TRAILING_RE = re.compile(
+    r"\s+(?:"
+    r"customer_name|customer\s+name|customer|"
+    r"from|to|between|status|where|with"
+    r")\b",
+    flags=re.IGNORECASE,
+)
+
+
+def _extract_project_no_label_phrase(message: str) -> str | None:
+    """Text after ``project no/number/# …`` — may be numeric id or multi-word project title."""
+    text = _normalize_project_pnl_query_text(message)
+    if not text:
+        return None
+    m = re.search(
+        r"\b(?:project|proj)\.?\s*(?:no|number|#)\s*[:=\-]?\s*(?:is\s+)?(.+)$",
+        text,
+        flags=re.IGNORECASE,
+    )
+    if not m:
+        return None
+    val = str(m.group(1) or "").strip().strip(" ,.;:()[]{}\"'")
+    if not val:
+        return None
+    val = _PROJECT_LOOKUP_TRAILING_RE.split(val, maxsplit=1)[0].strip(" ,.-_")
+    return val or None
+
+
+def _classify_project_lookup_phrase(phrase: str) -> tuple[str, str]:
+    """Return (kind, value) where kind is project_no | ref | project_name."""
+    p = (phrase or "").strip()
+    if not p:
+        return ("ref", "")
+    if p.isdigit():
+        return ("project_no", p)
+    if " " in p or len(p.split()) > 1:
+        return ("project_name", p)
+    if re.fullmatch(r"[A-Za-z0-9_-]+", p):
+        return ("ref", p)
+    return ("project_name", p)
+
+
+def _resolve_project_lookup_from_message(
+    message: str,
+) -> tuple[str | None, str | None]:
+    """Return (effective_ref, parsed_project_no). Name-like phrases are blocked upstream."""
+    quotation_no = _extract_quotation_number(message)
+    if quotation_no:
+        return quotation_no, None
+
+    phrase = _extract_project_no_label_phrase(message)
+    if phrase:
+        kind, val = _classify_project_lookup_phrase(phrase)
+        if kind == "project_no":
+            return val, val
+        if kind == "ref":
+            return val, None
+        return None, None
+
+    ref_token = _extract_project_reference_token(message)
+    parsed_project_no = ref_token if ref_token and ref_token.isdigit() else None
+    return ref_token, parsed_project_no
+
+
 def _extract_project_reference_token(message: str) -> str | None:
     """Extract QuotePlan project reference: dashed style (AI-…) or numeric project_no (e.g. 25182)."""
     text = _normalize_project_pnl_query_text(message)
     if not text:
+        return None
+    phrase = _extract_project_no_label_phrase(text)
+    if phrase:
+        kind, val = _classify_project_lookup_phrase(phrase)
+        if kind in ("project_no", "ref"):
+            return val
         return None
     matches = list(_PROJECT_NUMBER_LIKE_RE.finditer(text))
     if matches:
@@ -638,8 +732,6 @@ def fetch_project_pnl(
     status: str | None = None,
     date_from: str | None = None,
     date_to: str | None = None,
-    project_name: str | None = None,
-    customer_name: str | None = None,
     quotation_no: str | None = None,
     quotation_number: str | None = None,
     domain_chatbot: str | None = None,
@@ -680,11 +772,6 @@ def fetch_project_pnl(
         params["from"] = date_from
     if date_to:
         params["to"] = date_to
-    if project_name:
-        params["project_name"] = project_name
-    if customer_name:
-        # QuotePlan examples show customer_name with quotes; typical query uses plain key.
-        params["customer_name"] = customer_name
     qn = (quotation_no or "").strip()
     if qn:
         params["quotation_no"] = qn
@@ -692,7 +779,7 @@ def fetch_project_pnl(
     if qnum:
         params["quotation_number"] = qnum
 
-    qp_hosts = ["quoteplan.net", "quoteplan.net"]
+    qp_hosts = get_quoteplan_hosts()
     no_records_error: HTTPException | None = None
     auth_error: HTTPException | None = None
     other_error: HTTPException | None = None
@@ -738,8 +825,6 @@ def _filter_matched_records(
     rows: list[dict[str, Any]],
     *,
     ref: str | None,
-    project_name: str | None,
-    customer_name: str | None,
     status: str | None,
 ) -> list[dict[str, Any]]:
     matched: list[dict[str, Any]] = []
@@ -754,25 +839,7 @@ def _filter_matched_records(
                 matched.append(r)
             continue
 
-        if project_name and not _record_matches_text(
-            r,
-            ("project_name", "name", "projectName", "project_name_display"),
-            project_name,
-        ):
-            continue
-
-        if customer_name and not _record_matches_text(
-            r,
-            ("customer_name", "customerName", "customer", "customer_display"),
-            customer_name,
-        ):
-            continue
-
-        if not ref:
-            # If neither ref nor both project_name/customer_name exist, don't over-match.
-            if not (project_name or customer_name):
-                continue
-            matched.append(r)
+        matched.append(r)
     return matched
 
 
@@ -1256,7 +1323,6 @@ def _build_project_pnl_table_payload(
     *,
     record: dict[str, Any],
     ref: str | None,
-    project_name: str | None,
 ) -> dict[str, Any]:
     (
         quoted_total_price_raw,
@@ -1264,7 +1330,7 @@ def _build_project_pnl_table_payload(
         current_total_price_raw,
         current_total_cost_raw,
     ) = _extract_total_amounts(record)
-    ident = (ref or project_name or _select_first_non_empty(record.get("project_name"), record.get("name")) or "project").strip()
+    ident = (ref or _select_first_non_empty(record.get("project_name"), record.get("name")) or "project").strip()
 
     rows: list[dict[str, str]] = []
     for label, k_qp, k_qc, k_cpp, k_cc, k_act in _PNL_TABLE_ROWS:
@@ -1389,21 +1455,15 @@ def format_project_pnl_quoted_vs_actual_answer(
     *,
     matched_records: list[dict[str, Any]],
     ref: str | None,
-    project_name: str | None,
     hours_requested: bool = False,
     is_quotation: bool = False,
 ) -> dict[str, Any]:
     unique_records = _dedupe_and_pick_latest_records(matched_records)
 
     if not unique_records:
-        ident = (ref or project_name or "").strip()
+        ident = (ref or "").strip()
         if not ident:
-            return {
-                "answer": (
-                    "I need a **project number**, **quotation number**, or **project name** to show P&L "
-                    "(for example: *P&L for project 25182* or *show P&L for project AI-1774872763-5000*)."
-                )
-            }
+            return {"answer": _PNL_SEARCH_HINT}
         return _pnl_not_found_answer(ident, is_quotation=is_quotation)
 
     if len(unique_records) > 1:
@@ -1412,11 +1472,10 @@ def format_project_pnl_quoted_vs_actual_answer(
         first = unique_records[0] or {}
         ident = (
             ref
-            or project_name
             or _select_first_non_empty(first.get("project_name"), first.get("name"), first.get("project_no"), first.get("id"))
             or "project"
         ).strip()
-        payload = _build_project_pnl_table_payload(record=first, ref=ref, project_name=project_name)
+        payload = _build_project_pnl_table_payload(record=first, ref=ref)
         hours_text = ""
         if hours_requested:
             qh, ah = _extract_project_hours(first)
@@ -1432,8 +1491,8 @@ def format_project_pnl_quoted_vs_actual_answer(
         }
 
     r = unique_records[0] or {}
-    ident = (ref or project_name or _select_first_non_empty(r.get("project_name"), r.get("name")) or "project").strip()
-    payload = _build_project_pnl_table_payload(record=r, ref=ref, project_name=project_name)
+    ident = (ref or _select_first_non_empty(r.get("project_name"), r.get("name")) or "project").strip()
+    payload = _build_project_pnl_table_payload(record=r, ref=ref)
     answer = f"Project P&L for **{ident}**"
     if hours_requested:
         qh, ah = _extract_project_hours(r)
@@ -1465,7 +1524,8 @@ def _looks_like_quoted_vs_actual_question(message: str) -> bool:
     # Theory/definition questions should be answered by knowledge/RAG path, not
     # forced into project-level P&L API lookups that require a project reference.
     if re.search(
-        r"\b(what\s+is|what'?s|define|definition|describe|explain|meaning|variables?|fields?|columns?)\b",
+        r"\b(what\s+is|what'?s|define|definition|describe|explain|meaning|variables?|fields?|columns?|"
+        r"how\s+(?:is|are|to\s+calculate|does|do)|purpose\s+of|calculated|calculation|total\s+material|material\s+cost)\b",
         q,
     ):
         if re.search(r"\b(p\s*&\s*l|pnl|profit\s+and\s+loss)\b", q):
@@ -1518,7 +1578,8 @@ def get_project_pnl_quoted_vs_actual_answer_from_query(
 
     ref_token = _extract_project_reference_token(message)
     quotation_no = _extract_quotation_number(message)
-    project_name = _extract_project_name(message)
+    if _looks_like_name_based_pnl_search(message):
+        return _pnl_name_search_not_supported_answer()
     try:
         return _get_project_pnl_quoted_vs_actual_answer_from_query_impl(
             message,
@@ -1533,7 +1594,6 @@ def get_project_pnl_quoted_vs_actual_answer_from_query(
             e,
             quotation_no=quotation_no,
             ref_token=ref_token,
-            project_name=project_name,
         )
         if isinstance(mapped, dict):
             return mapped
@@ -1549,12 +1609,8 @@ def _get_project_pnl_quoted_vs_actual_answer_from_query_impl(
     max_pages_to_scan: int = 5,
     limit_per_page: int = 50,
 ) -> dict[str, Any] | str | None:
-    ref_token = _extract_project_reference_token(message)
+    effective_ref, parsed_project_no = _resolve_project_lookup_from_message(message)
     quotation_no = _extract_quotation_number(message)
-    # When quotation number is explicitly present, it is the strongest reference.
-    effective_ref = quotation_no or ref_token
-    project_name = _extract_project_name(message)
-    customer_name = _extract_customer_name(message)
     date_from, date_to = _extract_from_to(message)
     hours_compare_op = _extract_hours_compare_operator(message)
     hours_detail_requested = bool(
@@ -1564,13 +1620,6 @@ def _get_project_pnl_quoted_vs_actual_answer_from_query_impl(
     # The "id" filter is numeric in the API; parse if user explicitly asks.
     id_match = re.search(r"\b(?:project_id|project id|id)\b\s*[:=]?\s*(\d{1,20})\b", message or "", flags=re.IGNORECASE)
     parsed_id = _to_int(id_match.group(1)) if id_match else None
-    # QuotePlan P&L endpoint's project_no filter is reliable for numeric refs.
-    # For alpha-numeric refs (e.g., P45652, 24AFA15), fetch broader rows and match locally,
-    # otherwise endpoint-level filtering can miss valid records.
-    parsed_project_no: str | None = None
-    candidate_project_no = (effective_ref or "").strip()
-    if candidate_project_no and candidate_project_no.isdigit():
-        parsed_project_no = candidate_project_no
 
     instance_status = _extract_status_filter(message)
 
@@ -1580,7 +1629,7 @@ def _get_project_pnl_quoted_vs_actual_answer_from_query_impl(
     has_reference_lookup = bool(effective_ref)
     if has_reference_lookup and parsed_project_no is None:
         pages = list(range(1, _REFERENCE_SCAN_MAX_PAGES + 1))
-    elif effective_ref or project_name or customer_name:
+    elif effective_ref:
         pages = list(range(1, max_pages_to_scan + 1))
     elif hours_compare_op:
         pages = list(range(1, max_pages_to_scan + 1))
@@ -1604,8 +1653,6 @@ def _get_project_pnl_quoted_vs_actual_answer_from_query_impl(
                 status=instance_status,
                 date_from=date_from,
                 date_to=date_to,
-                project_name=project_name if not parsed_project_no else None,
-                customer_name=customer_name,
                 quotation_no=quotation_api_token if use_quotation_query else None,
                 quotation_number=quotation_api_token if use_quotation_query else None,
                 domain_chatbot=domain_chatbot,
@@ -1625,8 +1672,6 @@ def _get_project_pnl_quoted_vs_actual_answer_from_query_impl(
                         status=instance_status,
                         date_from=date_from,
                         date_to=date_to,
-                        project_name=project_name if not parsed_project_no else None,
-                        customer_name=customer_name,
                         domain_chatbot=domain_chatbot,
                         username_chatbot=username_chatbot,
                         api_key_chatbot=api_key_chatbot,
@@ -1636,25 +1681,6 @@ def _get_project_pnl_quoted_vs_actual_answer_from_query_impl(
                         raw, rows = {}, []
                     else:
                         raise retry_e from e
-            elif (
-                _is_no_records_error(e)
-                and project_name
-                and not parsed_project_no
-            ):
-                raw, rows = fetch_project_pnl(
-                    limit=limit_per_page,
-                    page=p,
-                    id=parsed_id if parsed_project_no is None else None,
-                    project_no=parsed_project_no,
-                    status=instance_status,
-                    date_from=date_from,
-                    date_to=date_to,
-                    project_name=None,
-                    customer_name=customer_name,
-                    domain_chatbot=domain_chatbot,
-                    username_chatbot=username_chatbot,
-                    api_key_chatbot=api_key_chatbot,
-                )
             else:
                 raise
         if raw_total_pages is None:
@@ -1662,7 +1688,7 @@ def _get_project_pnl_quoted_vs_actual_answer_from_query_impl(
             raw_total_pages = tp
         collected.extend(rows)
 
-        if hours_compare_op and not (effective_ref or project_name or customer_name):
+        if hours_compare_op and not effective_ref:
             for row in rows:
                 if len(compared_rows) >= _HOURS_COMPARE_LIMIT:
                     break
@@ -1674,19 +1700,15 @@ def _get_project_pnl_quoted_vs_actual_answer_from_query_impl(
 
         # Early exit when a reference token is present and we can match exactly.
         if effective_ref:
-            ref_to_use = effective_ref
             matched = _filter_matched_records(
                 rows,
-                ref=ref_to_use,
-                project_name=None,
-                customer_name=None,
+                ref=effective_ref,
                 status=None,
             )
             if matched:
                 return format_project_pnl_quoted_vs_actual_answer(
                     matched_records=matched,
-                    ref=ref_to_use,
-                    project_name=None,
+                    ref=effective_ref,
                     hours_requested=hours_detail_requested,
                     is_quotation=bool(quotation_no),
                 )
@@ -1695,23 +1717,19 @@ def _get_project_pnl_quoted_vs_actual_answer_from_query_impl(
         if raw_total_pages is not None and p >= raw_total_pages:
             break
 
-    if hours_compare_op and not (effective_ref or project_name or customer_name):
+    if hours_compare_op and not effective_ref:
         return _format_hours_compare_list_answer(hours_compare_op, compared_rows)
 
     # Final matching across collected pages.
-    ref_final = effective_ref
     matched_final = _filter_matched_records(
         collected,
-        ref=ref_final,
-        project_name=project_name if not ref_final else None,
-        customer_name=customer_name if not ref_final else None,
+        ref=effective_ref,
         status=instance_status,
     )
 
     return format_project_pnl_quoted_vs_actual_answer(
         matched_records=matched_final,
-        ref=ref_final,
-        project_name=project_name,
+        ref=effective_ref,
         hours_requested=hours_detail_requested,
         is_quotation=bool(quotation_no),
     )

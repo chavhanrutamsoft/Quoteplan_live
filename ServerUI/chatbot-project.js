@@ -216,17 +216,38 @@
           }
         }
     
+        function _quoteplanBaseUrls() {
+          const urls = []
+          const primary = String(
+            (typeof window !== "undefined" && window.QUOTEPLAN_BASE_URL) ||
+              (window.CHATBOT_ENV && window.CHATBOT_ENV.quoteplan_base_url) ||
+              ""
+          ).replace(/\/$/, "")
+          if (primary) urls.push(primary)
+          const fallbacks = Array.isArray(window.QUOTEPLAN_FALLBACK_URLS)
+            ? window.QUOTEPLAN_FALLBACK_URLS
+            : (window.CHATBOT_ENV && window.CHATBOT_ENV.quoteplan_fallback_urls) || []
+          fallbacks.forEach((u) => {
+            const x = String(u || "").replace(/\/$/, "")
+            if (x && !urls.includes(x)) urls.push(x)
+          })
+          if (!urls.length) urls.push("https://quoteplan.net")
+          return urls
+        }
+    
         function _candidateQuoteplanProjectJsUrls() {
           const inst = _getQuoteplanInstanceLikeFolder()
           // Candidate locations for QuotePlan `project.js` (defines `saveNOpenBOM`).
           // Preferred path is `/js/do_not_upload/project.js`.
           const candidates = []
-          if (inst) {
-            candidates.push(`https://quoteplan.net/${inst}/js/do_not_upload/project.js`)
-            candidates.push(`https://quoteplan.net/${inst}/quoteplan/js/do_not_upload/project.js`)
+          for (const base of _quoteplanBaseUrls()) {
+            if (inst) {
+              candidates.push(`${base}/${inst}/js/do_not_upload/project.js`)
+              candidates.push(`${base}/${inst}/quoteplan/js/do_not_upload/project.js`)
+            }
+            candidates.push(`${base}/js/do_not_upload/project.js`)
+            candidates.push(`${base}/quoteplan/js/do_not_upload/project.js`)
           }
-          candidates.push(`https://quoteplan.net/js/do_not_upload/project.js`)
-          candidates.push(`https://quoteplan.net/quoteplan/js/do_not_upload/project.js`)
     
           // De-duplicate while preserving order.
           const seen = new Set()
@@ -3130,7 +3151,8 @@
                     // Chatbot pages usually don't define it, so we inject from instance.
                     if (typeof window.site_url !== "string" || !window.site_url) {
                       const inst = _getQuoteplanInstanceLikeFolder()
-                      window.site_url = inst ? `https://quoteplan.net/${inst}` : "https://quoteplan.net"
+                      const base = _quoteplanBaseUrls()[0] || "https://quoteplan.net"
+                      window.site_url = inst ? `${base}/${inst}` : base
                     }
     
                     // Keep legacy copy-flow state expected by project.js but guard

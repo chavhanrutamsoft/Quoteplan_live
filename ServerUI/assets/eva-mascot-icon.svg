@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+  <defs>
+    <linearGradient id="evaIconBody" x1="4" y1="4" x2="28" y2="28" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#00a3ea"/>
+      <stop offset="1" stop-color="#1d4ed8"/>
+    </linearGradient>
+    <linearGradient id="evaIconFace" x1="10" y1="10" x2="22" y2="22" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#e0f2fe"/>
+    </linearGradient>
+  </defs>
+  <rect x="5" y="7" width="22" height="20" rx="6" fill="url(#evaIconBody)"/>
+  <rect x="1" y="12" width="4" height="9" rx="2" fill="url(#evaIconBody)"/>
+  <rect x="27" y="12" width="4" height="9" rx="2" fill="url(#evaIconBody)"/>
+  <rect x="9" y="11" width="16" height="13" rx="4" fill="url(#evaIconFace)"/>
+  <circle cx="13" cy="16.5" r="1.8" fill="#0f4c81"/>
+  <circle cx="19" cy="16.5" r="1.8" fill="#0f4c81"/>
+  <circle cx="13.6" cy="15.8" r="0.7" fill="#ffffff"/>
+  <circle cx="19.6" cy="15.8" r="0.7" fill="#ffffff"/>
+  <path d="M12.5 20c1.4 1.2 3.4 1.2 4.8 0" stroke="#0f4c81" stroke-width="1.2" stroke-linecap="round"/>
+  <rect x="15" y="3" width="2" height="5" rx="1" fill="#38bdf8"/>
+  <circle cx="16" cy="2.5" r="2" fill="#7dd3fc"/>
+  <circle cx="16" cy="2.5" r="0.9" fill="#ffffff" opacity="0.9"/>
+</svg>

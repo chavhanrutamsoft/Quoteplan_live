@@ -1,6 +1,7 @@
-"""FastAPI app: CORS, /api/ingest, /api/chat, /api/feedback, ServerUI widget."""
+"""FastAPI app: CORS, /api/ingest, /api/chat, /api/feedback, static frontend."""
 
 import asyncio
+import json
 import logging
 import re
 from pathlib import Path
@@ -13,7 +14,8 @@ from pydantic import BaseModel, Field
 
 from backend import ingest
 from backend import rag
-from backend.config import get_settings
+from backend.chat_router import resolve_chat_route
+from backend.config import get_public_chatbot_config, get_settings
 from backend.intent_classifier import ACTION_REQUIRED_PERMISSIONS, classify_user_intent
 from backend.create_project import (
     ProjectCreateRequest,
@@ -53,10 +55,31 @@ from backend.po_operations import (
 )
 from backend.project_pnl import get_project_pnl_quoted_vs_actual_answer_from_query
 from backend.item_catalog_projects import get_item_catalog_projects_answer_from_query
+from backend.timesheet_operations import (
+    get_pto_user_wise_answer_from_query,
+    get_weekly_project_wise_timesheet_answer_from_query,
+    get_weekly_user_wise_timesheet_answer_from_query,
+)
 
 logger = logging.getLogger(__name__)
 
+# Resolve project root early (live deploy portal import needs it)
+_BACKEND_DIR = Path(__file__).resolve().parent
+PROJECT_ROOT = _BACKEND_DIR.parent
+
 app = FastAPI(title="RAG Chatbot API")
+
+# Live deploy portal (Testing VM → Production VM). See live_deploy_portal.py in project root.
+import sys
+
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+try:
+    from live_deploy_portal import deploy_router
+
+    app.include_router(deploy_router)
+except ImportError:
+    logger.warning("live_deploy_portal not loaded")
 
 # Limit concurrent /api/chat requests so multiple tabs or rapid questions don't overload
 # RAG + OpenAI. Higher limit reduces "stuck" when several slow queries run.
@@ -91,9 +114,9 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-_BACKEND_DIR = Path(__file__).resolve().parent
-PROJECT_ROOT = _BACKEND_DIR.parent
-SERVER_UI_DIR = PROJECT_ROOT / "ServerUI"  # Widget UI; served at / and /chatbot
+# Resolve frontend dir relative to this file so it works from any cwd
+FRONTEND_DIR = PROJECT_ROOT / "frontend"
+SERVER_UI_DIR = PROJECT_ROOT / "ServerUI"  # Widget UI (no PHP); served at /chatbot
 
 
 class ChatRequest(BaseModel):
@@ -164,6 +187,8 @@ class ChatResponse(BaseModel):
     project_pnl: dict | None = None
     # Optional structured table data for catalog item usage across projects.
     item_catalog_projects: dict | None = None
+    # Optional structured table data for timesheet/PTO reports.
+    timesheet_list: dict | None = None
     needs_clarification: bool = False
     clarification_options: list[str] = Field(default_factory=list)
 
@@ -189,21 +214,75 @@ def _greeting_reply(username: str | None = None, fullname: str | None = None) ->
 
 
 def _looks_like_project_count_query(message: str) -> bool:
-    q = (message or "").lower()
-    return bool(
-        re.search(r"\bprojects?\b", q)
-        and (
-            re.search(r"\b(how\s+many|count|number\s+of|no\s+of)\b", q)
-            or re.search(r"\bkitne\b|\bkitni\b|\bkitna\b", q)
-            or re.search(r"\bकितने\b|\bकितनी\b|\bकितना\b", q)
-        )
-    )
+    from backend.chat_router import _looks_like_project_count_query as _router_count
+
+    return _router_count(message)
 
 
 @app.get("/api/health")
 def api_health():
     """Production health check: API up, optional checks for doc/vector store."""
     return {"status": "ok", "service": "rag-chatbot"}
+
+
+@app.get("/api/public-config")
+def api_public_config():
+    """Public URLs from .env — safe for browser embeds (no secrets)."""
+    return get_public_chatbot_config()
+
+
+@app.get("/chatbot-env.js")
+def serve_chatbot_env_js():
+    """Inject window.CHATBOT_ENV from .env before other chatbot scripts load."""
+    cfg = get_public_chatbot_config()
+    body = (
+        "// Generated from .env (QUOTEPLAN_* / CHATBOT_PUBLIC_URL)\n"
+        "(function(){\n"
+        f"  var c = {json.dumps(cfg)};\n"
+        "  window.CHATBOT_ENV = c;\n"
+        "  window.QUOTEPLAN_BASE_URL = c.quoteplan_base_url;\n"
+        "  window.QUOTEPLAN_FALLBACK_URLS = c.quoteplan_fallback_urls || [];\n"
+        "  window.QUOTEPLAN_ASSETS_BASE_URL = c.quoteplan_assets_base_url;\n"
+        "  window.QUOTEPLAN_CHATBOT_PUBLIC_URL = c.chatbot_public_url;\n"
+        "  if (c.quoteplan_live_qa_url) window.QUOTEPLAN_CHATBOT_LIVE_QA_URL = c.quoteplan_live_qa_url;\n"
+        "})();\n"
+    )
+    return Response(
+        content=body,
+        media_type="application/javascript",
+        headers={"Cache-Control": "no-store, no-cache, must-revalidate"},
+    )
+
+
+@app.get("/embed/snippet", response_class=Response)
+def embed_snippet(host: str = ""):
+    """HTML embed snippet for QuotePlan pages — URLs read from .env on this chatbot VM."""
+    cfg = get_public_chatbot_config()
+    cb = str(cfg["chatbot_public_url"]).rstrip("/")
+    qa = str(cfg.get("quoteplan_live_qa_url") or "").strip()
+    assets = str(cfg["quoteplan_assets_base_url"]).rstrip("/")
+    live_host = (host or "quoteplan.ai").strip()
+    qa_line = f'window.QUOTEPLAN_CHATBOT_LIVE_QA_URL = "{qa}";' if qa else "// Live QA URL not set in .env"
+    html = f"""<!-- QuotePlan Eva AI embed — generated from chatbot VM .env -->
+<link rel="stylesheet" href="{cb}/chatbot-style.css?v=27">
+<script src="{cb}/chatbot-env.js"></script>
+<script>
+window.QUOTEPLAN_CHATBOT_API_URL = "{cb}/api/chat";
+window.QUOTEPLAN_CHATBOT_INTENT_URL = "{cb}/api/intent";
+window.QUOTEPLAN_CHATBOT_HEALTH_URL = "{cb}/api/health";
+window.QUOTEPLAN_CHATBOT_FEEDBACK_URL = "{cb}/api/feedback";
+window.QUOTEPLAN_CHATBOT_ASSETS_BASE = "{cb}/chatbot/assets/";
+{qa_line}
+</script>
+<script src="{cb}/chatbot-script.js?v=23"></script>
+<script src="{cb}/chatbot/chatbot-po.js?v=2"></script>
+<script src="{cb}/chatbot/chatbot-project.js?v=8"></script>
+<script src="{cb}/chatbot/chatbot-item-catalog.js?v=3"></script>
+<script src="{cb}/chatbot-timesheet.js?v=2"></script>
+<!-- Paste widget HTML from ServerUI/embed-quoteplan-us.html (body section). Logo: {assets}/assets/newimages/logo-quoteplan.png -->
+<!-- Embed host hint: {live_host} -->
+"""
+    return Response(content=html, media_type="text/plain; charset=utf-8")
 
 
 @app.post("/api/feedback")
@@ -244,6 +323,8 @@ async def api_intent(body: IntentRequest):
                     _api_key(body.api_key_chatbot),
                 )
                 required = ACTION_REQUIRED_PERMISSIONS.get(str(action_type), ())
+                if str(action_type).startswith("timesheet-"):
+                    required = ()
                 if required and not has_quoteplan_permission(auth.permissions, *required):
                     permission_denied = True
                     denied_action = str(action_type)
@@ -399,9 +480,10 @@ async def api_chat(body: ChatRequest):
                 from backend.project_list import (
                     PROJECT_NAME_SEARCH_USE_NUMBER_MSG,
                     _is_project_name_based_search_query,
+                    _looks_like_documentation_question,
                 )
 
-                if _is_project_name_based_search_query(message):
+                if not _looks_like_documentation_question(message) and _is_project_name_based_search_query(message):
                     return ChatResponse(
                         success=True,
                         answer=PROJECT_NAME_SEARCH_USE_NUMBER_MSG,
@@ -409,15 +491,17 @@ async def api_chat(body: ChatRequest):
             except Exception:
                 pass
 
-            is_doc_question = False
-            try:
-                from backend.project_list import _looks_like_documentation_question
+            route = await resolve_chat_route(
+                message,
+                previous_bot_answer=body.previous_bot_answer,
+                previous_user_question=body.previous_user_question,
+                is_agent_mode=is_agent_mode,
+            )
+            is_doc_question = route.is_doc_question
+            is_method_followup = route.is_method_followup
+            preferred_action = (route.preferred_action or "").strip().lower()
 
-                is_doc_question = bool(_looks_like_documentation_question(message))
-            except Exception:
-                is_doc_question = False
-
-            if is_doc_question:
+            if route.route == "rag" or is_method_followup or is_doc_question:
                 result = await rag.chat_with_rag(
                     message,
                     previous_user_question=body.previous_user_question,
@@ -439,94 +523,64 @@ async def api_chat(body: ChatRequest):
                     suggested_follow_ups=suggested_follow_ups,
                 )
 
-            intent_result = await classify_user_intent(message)
-            preferred_action = str(intent_result.get("action_type") or "").strip().lower()
-
-            # Catalog/BOM usage across projects must call QuotePlan API, not documentation RAG.
-            try:
-                from backend.item_catalog_projects import _looks_like_item_catalog_usage_query
-
-                if _looks_like_item_catalog_usage_query(message):
-                    preferred_action = "item-catalog-projects"
-            except Exception:
-                pass
-
-            # Partially received PO queries must hit QuotePlan PO API, not documentation RAG.
-            try:
-                from backend.po_operations import _is_partial_received_po_query
-
-                if _is_partial_received_po_query(message):
-                    preferred_action = "po-partial-received"
-            except Exception:
-                pass
-
-            # PO listing by status (qp_api/po?status=cancelled|active|…).
-            try:
-                from backend.po_operations import _is_po_status_listing_query
-
-                if _is_po_status_listing_query(message):
-                    preferred_action = "po-status-listing"
-            except Exception:
-                pass
-
-            # Pending PO queries must hit QuotePlan po_pending_items API, not project lookup.
-            try:
-                from backend.po_operations import _is_pending_po_query
-
-                if _is_pending_po_query(message):
-                    preferred_action = "po-pending"
-            except Exception:
-                pass
-
-            # Deterministic guard: count queries should not be swallowed by list/lookup branches.
-            if _looks_like_project_count_query(message):
-                preferred_action = "project-graph"
-            else:
-                # "show/display/find ... projects by customer/status" should return
-                # project records, not graph counts, unless user explicitly asks graph/chart.
-                m_lower = message.lower()
-                is_explicit_graph = bool(re.search(r"\b(graph|chart)\b", m_lower) or "ग्राफ" in m_lower)
-                looks_like_show_records = bool(
-                    re.search(r"\b(show|shown|display|find|lookup|search|dikhao|dikhaiye|dikhaao)\b", m_lower)
-                    and re.search(r"\bprojects?\b", m_lower)
+            timesheet_answer = None
+            if preferred_action in (
+                "timesheet-pto-user-wise",
+                "timesheet-weekly-user-wise",
+                "timesheet-weekly-project-wise",
+                "",
+            ):
+                if preferred_action in ("timesheet-pto-user-wise", ""):
+                    timesheet_answer = await asyncio.to_thread(
+                        get_pto_user_wise_answer_from_query,
+                        message,
+                        body.domain_chatbot,
+                        body.username_chatbot,
+                        body.api_key_chatbot,
+                        body.fullname_chatbot,
+                    )
+                if not timesheet_answer and preferred_action in ("timesheet-weekly-user-wise", ""):
+                    timesheet_answer = await asyncio.to_thread(
+                        get_weekly_user_wise_timesheet_answer_from_query,
+                        message,
+                        body.domain_chatbot,
+                        body.username_chatbot,
+                        body.api_key_chatbot,
+                        body.fullname_chatbot,
+                    )
+                if not timesheet_answer and preferred_action in ("timesheet-weekly-project-wise", ""):
+                    timesheet_answer = await asyncio.to_thread(
+                        get_weekly_project_wise_timesheet_answer_from_query,
+                        message,
+                        body.domain_chatbot,
+                        body.username_chatbot,
+                        body.api_key_chatbot,
+                        body.fullname_chatbot,
+                    )
+            if timesheet_answer:
+                if timesheet_answer.get("needs_clarification"):
+                    options = timesheet_answer.get("clarification_options")
+                    clarification_options = (
+                        [str(o).strip() for o in options if str(o).strip()]
+                        if isinstance(options, list)
+                        else []
+                    )
+                    return ChatResponse(
+                        success=True,
+                        answer=str(timesheet_answer.get("answer") or "").strip()
+                        or "Could you clarify your timesheet request?",
+                        needs_clarification=True,
+                        clarification_options=clarification_options,
+                    )
+                return ChatResponse(
+                    success=True,
+                    answer=str(timesheet_answer.get("answer") or "Timesheet report fetched successfully.").strip(),
+                    timesheet_list=(
+                        timesheet_answer.get("timesheet_list")
+                        if isinstance(timesheet_answer.get("timesheet_list"), dict)
+                        else None
+                    ),
                 )
-                has_customer_or_status = bool(
-                    re.search(r"\bcustomer\b", m_lower)
-                    or re.search(r"\b(active|quotation|quoted|complete|hold|cancelled|enquiry|lost)\b", m_lower)
-                )
-                if (
-                    preferred_action == "project-graph"
-                    and looks_like_show_records
-                    and has_customer_or_status
-                    and not is_explicit_graph
-                ):
-                    preferred_action = "project-lookup"
-
-            # If classifier is unsure, infer from keywords so we can route to the right integration.
-            if not preferred_action:
-                m = message.lower()
-                if re.search(r"\b(po|purchase\s*orders?)\b", m) and re.search(r"\bpending\b", m):
-                    preferred_action = "po-pending"
-                elif re.search(r"\b(po|purchase\s*orders?)\b", m) and re.search(
-                    r"\b(cancelled|canceled|active|complete|completed|hold)\b", m
-                ):
-                    preferred_action = "po-status-listing"
-                elif re.search(r"\bpartial(?:ly)?\s*(?:received|recv(?:eived)?)\b", m) and re.search(
-                    r"\b(po|pos|purchase\s*orders?|orders?)\b", m
-                ):
-                    preferred_action = "po-partial-received"
-                elif re.search(r"\b(p\s*&\s*l|pnl|profit\s+and\s+loss)\b", m):
-                    preferred_action = "project-pnl"
-                elif re.search(r"\b(project\s*(number|no|id)|quotation)\b", m):
-                    try:
-                        from backend.po_operations import _is_pending_po_query
-
-                        if not _is_pending_po_query(message):
-                            preferred_action = "project-lookup"
-                    except Exception:
-                        preferred_action = "project-lookup"
-                elif re.search(r"\bprojects?\b", m) and re.search(r"\b(list|table|records?|rows?)\b", m):
-                    preferred_action = "project-list"
 
             # Quoted vs actual P&L (QuotePlan project_pnl API) — before RAG / project list.
             pnl_answer = None
@@ -601,6 +655,12 @@ async def api_chat(body: ChatRequest):
                     body.api_key_chatbot,
                 )
             if project_list_answer:
+                if not project_list_answer.get("project_list"):
+                    return ChatResponse(
+                        success=True,
+                        answer=str(project_list_answer.get("answer") or "").strip()
+                        or "Could you clarify your project list request?",
+                    )
                 return ChatResponse(
                     success=True,
                     answer=str(project_list_answer.get("answer") or "").strip()
@@ -731,6 +791,12 @@ async def api_chat(body: ChatRequest):
                         needs_clarification=True,
                         clarification_options=clarification_options,
                     )
+                if not po_answer.get("po_list"):
+                    return ChatResponse(
+                        success=True,
+                        answer=str(po_answer.get("answer") or "").strip()
+                        or "Could you clarify your pending PO request?",
+                    )
                 po_list_payload = po_answer.get("po_list") or {}
                 po_rows = po_list_payload.get("poDetails") if isinstance(po_list_payload, dict) else []
                 po_rows = po_rows if isinstance(po_rows, list) else []
@@ -812,7 +878,7 @@ async def api_chat(body: ChatRequest):
                 )
 
             # Agent-only fast paths: action-oriented project operations should never run in Chat mode.
-            if is_agent_mode:
+            if route.route == "project_create" or is_agent_mode:
                 project_create_answer = await asyncio.to_thread(
                     get_project_create_answer_from_query,
                     message,
@@ -866,6 +932,10 @@ async def api_chat(body: ChatRequest):
             raise HTTPException(status_code=500, detail=_error_detail(str(e)))
 
 
+def _frontend_path(name: str) -> Path:
+    return FRONTEND_DIR / name
+
+
 def _server_ui_path(name: str) -> Path:
     return SERVER_UI_DIR / name
 
@@ -909,9 +979,17 @@ def serve_chatbot_js():
     return FileResponse(path, media_type="application/javascript")
 
 
+@app.get("/chatbot-timesheet.js")
+def serve_chatbot_timesheet_js():
+    path = _server_ui_path("chatbot-timesheet.js")
+    if not path.is_file():
+        raise HTTPException(status_code=404)
+    return FileResponse(path, media_type="application/javascript")
+
+
 @app.get("/favicon.ico")
 def serve_favicon():
-    path = _server_ui_path("favicon.ico")
+    path = _server_ui_path("favicon.ico") if SERVER_UI_DIR.is_dir() else _frontend_path("favicon.ico")
     if path.is_file():
         return FileResponse(path, media_type="image/x-icon")
     return Response(status_code=204)
@@ -919,3 +997,25 @@ def serve_favicon():
 
 if SERVER_UI_DIR.is_dir():
     app.mount("/chatbot/", StaticFiles(directory=str(SERVER_UI_DIR), html=True), name="chatbot")
+
+
+# Optional: legacy frontend at /style.css, /script.js if needed
+@app.get("/style.css")
+def serve_style_css():
+    path = _frontend_path("style.css")
+    if not path.is_file():
+        raise HTTPException(status_code=404)
+    return FileResponse(path, media_type="text/css")
+
+
+@app.get("/script.js")
+def serve_script_js():
+    path = _frontend_path("script.js")
+    if not path.is_file():
+        raise HTTPException(status_code=404)
+    return FileResponse(path, media_type="application/javascript")
+
+
+# Catch-all: frontend static files (only if not matched above)
+if FRONTEND_DIR.is_dir():
+    app.mount("/", StaticFiles(directory=str(FRONTEND_DIR), html=True), name="frontend")

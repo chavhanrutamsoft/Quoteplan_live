@@ -22,7 +22,7 @@ class Settings(BaseSettings):
     environment: str = os.environ.get("QUOTEPLAN_ENV", "production")
 
     # CORS: comma-separated origins (include https://quoteplan.net when chatbot runs there)
-    cors_origins: str = os.environ.get("CORS_ORIGINS", "https://quoteplan.in,https://www.quoteplan.in,https://www.quoteplan.net,https://quoteplan.net")
+    cors_origins: str = os.environ.get("CORS_ORIGINS", "https://quoteplan.ai,https://www.quoteplan.ai,https://quoteplan.net")
 
     # Timeouts (seconds) – hard limits so server never hangs forever. 180s allows slow RAG+LLM for complex queries.
     chat_request_timeout_seconds: float = float(os.environ.get("CHAT_REQUEST_TIMEOUT", "180"))

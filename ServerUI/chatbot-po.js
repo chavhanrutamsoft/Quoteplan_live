@@ -666,6 +666,8 @@
         if (!hiddenColumns.has(k)) columnSet.add(k)
       })
     }
+    // Always show Vendor Confirmation Data (maps from API vendor_ack_data), even when all null.
+    columnSet.add("Vendor Confirmation Data")
     const columns = preferredColumns.filter((k) => columnSet.has(k))
     const remainingColumns = Array.from(columnSet).filter((k) => columns.indexOf(k) === -1)
     columns.push.apply(columns, remainingColumns)

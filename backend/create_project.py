@@ -18,7 +18,7 @@ from urllib.parse import urlparse
 from urllib.parse import urlencode
 from fastapi import HTTPException
 from pydantic import BaseModel
-from backend.config import get_settings
+from backend.config import get_quoteplan_origin_urls, get_settings
 from backend.project_scope import PROJECT_LIST_HISTORY_START_ISO
 from backend.quoteplan_permissions import (
     PERM_CREATE_PROJECT,
@@ -28,6 +28,10 @@ from backend.quoteplan_permissions import (
 )
 
 logger = logging.getLogger(__name__)
+
+# Remember which QuotePlan origin last succeeded Auth (primary may 5xx; FALLBACK_URLS apply).
+_WORKING_QP_ORIGIN: dict[str, object] = {"url": "", "at": 0.0}
+_WORKING_QP_ORIGIN_TTL_SECONDS = 120.0
 
 # QuotePlan chatbot-generated style: AI-timestamp-suffix (see project_list.py).
 _CHATBOT_PROJECT_NO_RE = re.compile(r"^([A-Za-z]{1,12})-(\d+)-(\d+)$")
@@ -150,8 +154,30 @@ def _instance_name(instance_hint: str | None = None) -> str:
     return _sanitize_instance_name(instance_hint)
 
 
-def _build_qp_url(instance_name: str, endpoint: str) -> str:
-    base = f"https://quoteplan.net/{instance_name}/qp_api"
+def _set_working_qp_origin(origin: str) -> None:
+    origin = (origin or "").strip().rstrip("/")
+    if not origin:
+        return
+    _WORKING_QP_ORIGIN["url"] = origin
+    _WORKING_QP_ORIGIN["at"] = time.time()
+
+
+def _quoteplan_base_url() -> str:
+    """QuotePlan public origin (primary, recent working origin, or first configured)."""
+    origins = get_quoteplan_origin_urls()
+    try:
+        at = float(_WORKING_QP_ORIGIN.get("at") or 0.0)
+        cached = str(_WORKING_QP_ORIGIN.get("url") or "").strip().rstrip("/")
+        if cached and cached in origins and (time.time() - at) <= _WORKING_QP_ORIGIN_TTL_SECONDS:
+            return cached
+    except Exception:
+        pass
+    return origins[0] if origins else "https://quoteplan.net"
+
+
+def _build_qp_url(instance_name: str, endpoint: str, origin: str | None = None) -> str:
+    base_origin = (origin or "").strip().rstrip("/") or _quoteplan_base_url()
+    base = f"{base_origin}/{instance_name}/qp_api"
     endpoint_clean = endpoint if endpoint.startswith("/") else f"/{endpoint}"
     return f"{base}{endpoint_clean}"
 
@@ -450,8 +476,11 @@ def require_quoteplan_permission_rest(perms: frozenset[str], *candidates: str) -
 def _get_quoteplan_auth(
     instance_name: str, username_hint: str | None = None, api_key_hint: str | None = None
 ) -> QuotePlanAuthContext:
-    """Call QuotePlan Auth API to obtain TOKEN and userPermDetails."""
-    auth_url = _build_qp_url(instance_name, "/Auth")
+    """Call QuotePlan Auth API to obtain TOKEN and userPermDetails.
+
+    Tries QUOTEPLAN_BASE_URL first, then QUOTEPLAN_FALLBACK_URLS when the primary
+    host returns transport/5xx failures (e.g. quoteplan.in 500 while .net is healthy).
+    """
     auth_key_header = _auth_key_for_token(username_hint, api_key_hint)
     if not auth_key_header:
         raise HTTPException(status_code=502, detail=_error_detail("QuotePlan Auth key is missing"))
@@ -463,43 +492,74 @@ def _get_quoteplan_auth(
         "Api-Call": "Via_Chatbot",
     }
 
-    req = urlrequest.Request(
-        auth_url,
-        data=None,
-        method="POST",
-        headers=headers,
-    )
+    origins = get_quoteplan_origin_urls()
+    # Prefer a recently working origin first to avoid repeated 5xx on a dead primary.
+    preferred = _quoteplan_base_url()
+    if preferred in origins:
+        origins = [preferred] + [o for o in origins if o != preferred]
 
-    try:
-        with urlrequest.urlopen(req, timeout=30) as resp:
-            raw = resp.read().decode("utf-8")
-    except urlerror.HTTPError as e:
-        detail = e.read().decode("utf-8", errors="ignore") or str(e)
-        raise HTTPException(status_code=502, detail=_error_detail(f"QuotePlan Auth failed: {detail}"))
-    except Exception as e:
-        raise HTTPException(status_code=502, detail=_error_detail(f"QuotePlan Auth error: {e}"))
-
-    try:
-        data = json.loads(raw) if raw else {}
-    except json.JSONDecodeError:
-        raise HTTPException(status_code=502, detail=_error_detail("QuotePlan Auth returned invalid JSON"))
-
-    auth_status = str(data.get("status") or "").strip().lower()
-    auth_code = str(data.get("code") or "").strip()
-    if auth_status != "success" or auth_code not in ("200", "201"):
-        auth_msg = (
-            data.get("message")
-            or data.get("token")
-            or data.get("detail")
-            or "QuotePlan Auth rejected request"
+    last_detail = "QuotePlan Auth rejected request"
+    for origin in origins:
+        auth_url = _build_qp_url(instance_name, "/Auth", origin=origin)
+        req = urlrequest.Request(
+            auth_url,
+            data=None,
+            method="POST",
+            headers=headers,
         )
-        raise HTTPException(status_code=502, detail=_error_detail(f"QuotePlan Auth failed: {auth_msg}"))
+        try:
+            with urlrequest.urlopen(req, timeout=30) as resp:
+                raw = resp.read().decode("utf-8")
+        except urlerror.HTTPError as e:
+            detail = e.read().decode("utf-8", errors="ignore") or str(e)
+            last_detail = f"QuotePlan Auth failed: {detail}"
+            logger.warning("QuotePlan Auth HTTP %s at %s: %s", e.code, auth_url, detail[:200])
+            # Retry other origins on gateway/server errors; stop on auth rejection bodies later.
+            if e.code in (500, 502, 503, 504) and len(origins) > 1:
+                continue
+            raise HTTPException(status_code=502, detail=_error_detail(last_detail))
+        except Exception as e:
+            last_detail = f"QuotePlan Auth error: {e}"
+            logger.warning("QuotePlan Auth error at %s: %s", auth_url, e)
+            if len(origins) > 1:
+                continue
+            raise HTTPException(status_code=502, detail=_error_detail(last_detail))
 
-    token = data.get("TOKEN") or data.get("token") or data.get("Token")
-    if not token:
-        raise HTTPException(status_code=502, detail=_error_detail("QuotePlan Auth did not return TOKEN"))
-    perms = _permissions_from_auth_json(data if isinstance(data, dict) else {})
-    return QuotePlanAuthContext(token=str(token), permissions=perms)
+        try:
+            data = json.loads(raw) if raw else {}
+        except json.JSONDecodeError:
+            last_detail = "QuotePlan Auth returned invalid JSON"
+            if len(origins) > 1:
+                continue
+            raise HTTPException(status_code=502, detail=_error_detail(last_detail))
+
+        auth_status = str(data.get("status") or "").strip().lower()
+        auth_code = str(data.get("code") or "").strip()
+        if auth_status != "success" or auth_code not in ("200", "201"):
+            auth_msg = (
+                data.get("message")
+                or data.get("token")
+                or data.get("detail")
+                or "QuotePlan Auth rejected request"
+            )
+            last_detail = f"QuotePlan Auth failed: {auth_msg}"
+            # Credential/business rejection is the same on all hosts — do not burn fallbacks.
+            raise HTTPException(status_code=502, detail=_error_detail(last_detail))
+
+        token = data.get("TOKEN") or data.get("token") or data.get("Token")
+        if not token:
+            last_detail = "QuotePlan Auth did not return TOKEN"
+            if len(origins) > 1:
+                continue
+            raise HTTPException(status_code=502, detail=_error_detail(last_detail))
+
+        _set_working_qp_origin(origin)
+        if origin != (get_quoteplan_origin_urls()[0] if get_quoteplan_origin_urls() else ""):
+            logger.info("QuotePlan Auth succeeded via fallback origin %s", origin)
+        perms = _permissions_from_auth_json(data if isinstance(data, dict) else {})
+        return QuotePlanAuthContext(token=str(token), permissions=perms)
+
+    raise HTTPException(status_code=502, detail=_error_detail(last_detail))
 
 
 def _get_quoteplan_token(instance_name: str, username_hint: str | None = None, api_key_hint: str | None = None) -> str:
@@ -1092,7 +1152,7 @@ def copy_and_create_project(body: ProjectCopyCreateRequest) -> ProjectCreateResp
             detail=_error_detail("Project created, but project ID was missing in QuotePlan response."),
         )
 
-    legacy_copy_url = f"https://quoteplan.net/{instance_name}/project/search_json_project_essential"
+    legacy_copy_url = f"{_quoteplan_base_url()}/{instance_name}/project/search_json_project_essential"
     legacy_copy_form = urlencode(
         {
             "q": str(create_project_id),
